@@ -91,11 +91,27 @@ const duetImages = [
   "b",
   "a",
   "s",
+  "sc",
+  "sp",
+  "ss",
+] as const;
+const normalRanks = [
+  "e",
+  "d",
+  "c",
+  "b",
+  "a",
+  "s",
+  "bronze",
+  "silver",
+  "gold",
+  "superstar",
+  "sc",
+  "sp",
+  "ss",
 ] as const;
 const rankImage = (p: PlayerSettlement) =>
-  p.rank !== null && ["E", "D", "C", "B", "A", "S"].includes(p.rank)
-    ? (p.rank.toLowerCase() as "e" | "d" | "c" | "b" | "a" | "s")
-    : null;
+  normalRanks.find((rank) => rank === p.rank?.toLowerCase()) ?? null;
 const relayRanks = [
   "e1",
   "d1",
@@ -113,7 +129,8 @@ const relayRanks = [
 ] as const;
 function groupImages(data: Settlement): ImageRow[] {
   const rows: ImageRow[] = [["complete_sign", 877, 25, 19, 25]];
-  if (data.kind !== "relay")
+  if (data.kind === "survival") return rows;
+  if (data.kind === "duet")
     return [
       ...rows,
       ["jiesuanqinglv", 144, 209, 292, 47],
@@ -134,7 +151,7 @@ function rapportImage(value: number) {
   const index = [30, 50, 70, 75, 80, 90, 94, 97, 100].findIndex((limit) => value <= limit);
   return `moqi${String(index < 0 ? 1 : index + 1).padStart(2, "0")}` as `moqi0${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 }
-function duetNumbers(group: GroupSettlement, relay = false) {
+function duetNumbers(group: GroupSettlement, relay: boolean | "survival" = false) {
   const rows = group.judgements.flatMap((p, i) =>
     (["perfect", "great", "good", "poor", "miss"] as const).map((key, j): NumberRow => [
       p[key],
@@ -162,7 +179,7 @@ function duetNumbers(group: GroupSettlement, relay = false) {
   );
   return rows;
 }
-function duetText(group: GroupSettlement, names: string[], relay = false) {
+function duetText(group: GroupSettlement, names: string[], relay: boolean | "survival" = false) {
   return (
     group.judgements
       .map(
@@ -174,13 +191,15 @@ function duetText(group: GroupSettlement, names: string[], relay = false) {
       )
       .join("；") +
     `；最大 Combo ${group.combo} · 基本得分 ${group.basic} · 道具得分 ${group.item} · 系数 ${group.coefficient ?? "—"} · 评审评分 ${group.judge} · 总分 ${group.total} · 完成度 ${group.completion}%` +
-    (relay
-      ? ` · 接唱评价 ${relayRanks[group.rank!] ?? group.rank}`
-      : ` · 小游戏完成度 ${group.miniCompletion}% · 爱心 ${group.hearts} · 闪电 ${group.bolts} · 默契 ${group.rapport}`)
+    (relay === "survival"
+      ? ""
+      : relay
+        ? ` · 接唱评价 ${relayRanks[group.rank!] ?? group.rank}`
+        : ` · 小游戏完成度 ${group.miniCompletion}% · 爱心 ${group.hearts} · 闪电 ${group.bolts} · 默契 ${group.rapport}`)
   );
 }
 function canvasHeightRatio(replay: Replay, panel: "normal" | "tv" = "normal") {
-  if (["duet", "relay"].includes(replay.metadata.settlement?.kind)) return 307 / 923;
+  if (["duet", "relay", "survival"].includes(replay.metadata.settlement?.kind)) return 307 / 923;
   if (panel === "tv") return 261 / 1024;
   const count =
     replay.metadata.settlement?.players?.slice(

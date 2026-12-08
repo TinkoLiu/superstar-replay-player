@@ -636,7 +636,10 @@ export class SRP {
       good: raw[20],
       great: raw[21],
       perfect: raw[22],
-      rank: ["E", "D", "C", "B", "A", "S"][raw[23]] ?? null,
+      rank:
+        ["E", "D", "C", "B", "A", "S", "bronze", "silver", "gold", "superstar", "SC", "SP", "SS"][
+          raw[23]
+        ] ?? null,
       judge: v.getUint16(24, true),
       coefficient: Number.isFinite(coefficient) ? coefficient : null,
       total: v.getUint32(30, true),
@@ -691,11 +694,11 @@ export class SRP {
     const mode = header[58] >> 1,
       extras = Array.from({ length: 2 }, (_, i) => section(`player-extra-${i}.bin`, 72));
     const settlementData: Settlement = {
-      supported: mode === 0 || mode === 1 || mode === 3,
-      kind: mode === 1 ? "relay" : mode === 3 ? "duet" : "normal",
+      supported: mode >= 0 && mode <= 3,
+      kind: mode === 1 ? "relay" : mode === 2 ? "survival" : mode === 3 ? "duet" : "normal",
       players: mode === 0 ? extras.map((raw, i) => SRP.settlement(raw, i)) : [],
       group:
-        mode === 1
+        mode === 1 || mode === 2
           ? { ...duetSettlement(extras[0]), rank: extras[0][23] }
           : mode === 3
             ? duetSettlement(extras[0])

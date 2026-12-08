@@ -566,14 +566,27 @@ export class Chart {
     };
   }
 
-  static duetMeters(state: MeterState, role: number) {
+  static isDuet(score: Score | null | undefined, stream: Stream | undefined) {
+    return (
+      !!score?.duetRoles?.length ||
+      (stream?.records.some((r) => r.changes.some((c) => c.field === 40)) ?? false)
+    );
+  }
+
+  static duetOrderFlip(replay: Replay | null | undefined) {
+    // 0x414BD0/0x415EF0 save character+60 at normalized appearance+9; 0x54C100 sorts players.
+    const first = replay?.downloads.find((d) => d.name === "appearance-0.bin")?.bytes[9],
+      second = replay?.downloads.find((d) => d.name === "appearance-1.bin")?.bytes[9];
+    return first !== undefined && first !== 0 && second === 0;
+  }
+
+  static duetMeters(state: MeterState, role: number, flip = false) {
     const primary = Math.max(0, Math.min(1, state?.phraseRatio ?? 0)),
       secondary = role === 3 ? Math.max(0, Math.min(1, state?.duetLevel ?? 0)) : 0;
-    // shortcut: chorus follows the same primary-upper convention as cursors until player-side mapping is known.
-    return {
-      left: role === 2 ? secondary : role ? primary : 0,
-      right: role === 2 ? primary : secondary,
-    };
+    // 0x557490: default file replay routes chorus like role 2; pitch cursors use a different branch.
+    const left = role === 1 ? primary : role ? secondary : 0,
+      right = role === 1 ? secondary : role ? primary : 0;
+    return flip ? { left: right, right: left } : { left, right };
   }
 
   // 0x54FB80: GBK title >28 bytes is shortened to <=25 bytes before centering.

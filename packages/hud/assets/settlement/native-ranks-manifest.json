@@ -1,0 +1,17 @@
+[
+  {
+    "file": "sc.png",
+    "source": "data/uires/images/game/square/sc.png",
+    "sha256": "a97fd1b66ae085aab7bb0caef0999e69cb6de35c046d4f5494b18fa0e9e78c33"
+  },
+  {
+    "file": "sp.png",
+    "source": "data/uires/images/game/square/sp.png",
+    "sha256": "cb1f7b81bd78687f786fc0d5d8a36f066214c62dd4b91a32312d9d2380fa921f"
+  },
+  {
+    "file": "ss.png",
+    "source": "data/uires/images/game/square/ss.png",
+    "sha256": "e4b60fd403ca224811d15d1c82cb3af3fba375ce577725bdd01e19f150d73ddc"
+  }
+]

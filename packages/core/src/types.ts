@@ -217,7 +217,7 @@ export interface GroupSettlement extends SettlementTotals {
 }
 export interface Settlement {
   supported: boolean;
-  kind: "normal" | "duet" | "relay";
+  kind: "normal" | "duet" | "relay" | "survival";
   players: PlayerSettlement[];
   group: GroupSettlement | null;
 }

@@ -10,6 +10,7 @@
 - 换曲或重建状态时调用 `reset()`；结算使用 `settlement(replay, panel?, selected?)`；结束使用 `destroy()`。
 - `reducedMotion` 控制装饰动画。离线导出应按时间顺序更新，而不是逐帧重置。
 - `canvasHeightRatio` 提供画布比例，`exportMaskUrls` 提供普通、TV、对唱的共享亮度键遮罩。
+- 对唱传入 `duetOrderFlip: Chart.duetOrderFlip(replay)`，按原版系统回放排序左右比例/星槽；该值不翻转音符、Rap 或游标上下区。不实现观看者视角切换。
 - 完整类型见 [src/index.ts](src/index.ts)，原版坐标、游标及音符几何依据见 [RENDERING.md](RENDERING.md)。
 
 ## 素材目录
@@ -42,8 +43,12 @@
 
 ## 结算数据
 
+TV 百分制包含 Rap 起点权重及普通音高持续窗口权重。对唱的分区百分制只在工作台分析面板展示；共用 HUD、游戏风格 player 和导出结算不展示它，传入 `panel: "tv"` 也不会把对唱结算切成 TV 百分制。
+
 结算读取录像中独立的结果块，不从实时 TLV 状态猜最终分。原始 72 字节玩家块：基本分 `+0`、道具分 `+4`、Combo `+8`、Miss/Poor/Good/Great/Perfect `+18..22`、评审分 `+24`、系数 `+26`、总分 `+30`、完成度 `+62`。
 
-普通/PK 的姓名对应 `metadata.names[slot + 1]`，未知等级不猜图。对唱使用首个结果块中的共享成绩及两行判定；接唱不显示情侣小游戏和默契。
+模式 0 为普通/PK，1 为接唱，2 为生存，3 为情侣对唱；其他模式仍标为不支持。普通/PK 的姓名对应 `metadata.names[slot + 1]`，等级 0..12 使用原版 E..S、bronze/silver/gold/superstar、SC/SP/SS 图，其余不猜图。共享模式只读取首个结果块的成绩及两行判定：接唱显示评价，生存只显示基础结果，情侣模式才显示小游戏和默契。记录的小游戏数值可超过 100，不截断、不重算总分。
+
+生存模式按原版分支和合成样本验证，尚无真实录像。3D 等级币、结算入场动画、房间 free 覆盖及原版 TV 上游公式未复刻；当前是静态成绩面板，TV 百分制是重建规则。
 
 `hezuoshuzi.png` 的 8px 是排字间距，不是裁剪宽度；当前字形按原图逐行分离并保留斜体跨格笔画。布局与图集定义见 [src/settlement-data.ts](src/settlement-data.ts)。

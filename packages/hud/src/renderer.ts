@@ -237,6 +237,7 @@ export class Hud implements PlayerHud {
     title = "",
     artist = "",
     duet = false,
+    duetOrderFlip = false,
     playing = false,
     panel = "normal",
   }: HudFrame) {
@@ -274,6 +275,7 @@ export class Hud implements PlayerHud {
       const bars = Chart.duetMeters(
         data.finalSentenceEnd !== null && time >= data.finalSentenceEnd ? null : meterState,
         role,
+        duetOrderFlip,
       );
       this.fill("duetLeft", 54, 84, 118, 19, bars.left);
       const cut = Math.floor(118 * (1 - bars.right));
@@ -283,11 +285,16 @@ export class Hud implements PlayerHud {
         [0, "duetStarLeft", 42, 21],
         [1, "duetStarRight", 919, 8],
       ] as const) {
-        const stage = ((meterState?.energy ?? 0) >> (2 * i)) & 3;
+        // 0x55CE50: high byte belongs to role 1, whose widget is left unless sorted right.
+        const source = duetOrderFlip ? i : 1 - i,
+          stage = ((meterState?.energy ?? 0) >> (2 * source)) & 3;
         const v =
           stage === 3
             ? 1
-            : Math.max(0, Math.min(1, (((meterState?.duetStars ?? 0) >> (8 * i)) & 255) / 100));
+            : Math.max(
+                0,
+                Math.min(1, (((meterState?.duetStars ?? 0) >> (8 * source)) & 255) / 100),
+              );
         const cut = Math.floor(59 * (1 - v));
         if (cut < 59) this.sprite(key, x, y + cut, 61, 59 - cut, [0, cut, 61, 59 - cut]);
         this.sprite(
@@ -654,7 +661,7 @@ export class Hud implements PlayerHud {
     const height = (this.height * 1024) / this.width;
     this.begin(height);
     const data = replay.metadata.settlement,
-      duet = ["duet", "relay"].includes(data?.kind);
+      duet = ["duet", "relay", "survival"].includes(data?.kind);
     const scale = 1024 / (duet ? 923 : panel === "tv" ? 1024 : 1001);
     this.scene.scale.set(scale);
     if (!data?.supported) this.label("合作结算布局尚未确认；原始结算块可导出。", 24, 40, 18);
@@ -662,7 +669,10 @@ export class Hud implements PlayerHud {
       const y = height / scale - 307;
       this.sprite("hezuojiesuan", 0, y, 923, 307);
       for (const [file, x, fy, w, h] of groupImages(data)) this.sprite(file, x, y + fy, w, h);
-      for (const [value, key, x, fy, align] of duetNumbers(data.group!, data.kind === "relay"))
+      for (const [value, key, x, fy, align] of duetNumbers(
+        data.group!,
+        data.kind === "survival" ? "survival" : data.kind === "relay",
+      ))
         this.number(value, key, x, y + fy, align);
       data.group!.judgements.forEach((_, i) =>
         this.label(

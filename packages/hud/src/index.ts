@@ -13,6 +13,7 @@ export interface HudFrame {
   title?: string;
   artist?: string;
   duet?: boolean;
+  duetOrderFlip?: boolean;
   playing?: boolean;
   panel?: "normal" | "tv";
 }

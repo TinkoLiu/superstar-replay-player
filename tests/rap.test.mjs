@@ -41,6 +41,26 @@ test("Rap tags retain the closing sentence, omit pitch geometry and pitched targ
   assert.equal(PercentScore.at(PercentScore.prepare(s, stream)), 50);
 });
 
+test("TV percent includes Rap onset weights alongside sustained singing", () => {
+  const s = score();
+  const stream = {
+    records: [
+      { ...row(4.8, 0), phraseRatio: 1 },
+      { ...row(5.8, 0), phraseRatio: 0 },
+      { ...row(6.8, 0), phraseRatio: 0.5 },
+      row(7, 0),
+    ],
+    missing: [],
+  };
+  const data = PercentScore.prepare(s, stream);
+  assert.deepEqual(data.phrases.map((p) => p.weight).slice(0, 2), [4, 1]);
+  const singing = data.phrases[2].weight;
+  assert.equal(PercentScore.at(data), (100 * (4 + singing * 0.5)) / (5 + singing));
+  assert.equal(PercentScore.at(data, 4.8), 100);
+  assert.equal(PercentScore.at(data, 5.8), 80);
+  assert.equal(PercentScore.at(data, 4.8), 100);
+});
+
 test("field 31 restores four high-to-low judgments and rewinds without future colors", () => {
   const s = score(),
     stream = { records: [row(1.2, 0xfc00), row(4.1, 0x1b03), row(5.1, 0x1bff)], missing: [] };
