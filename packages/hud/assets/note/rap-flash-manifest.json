@@ -1,0 +1,20 @@
+[
+  {
+    "name": "explode_back.png",
+    "dimensions": [197, 88],
+    "key": "f28901916921a568068aebf1954a25d6",
+    "sha256": "fdb3e9e7136dc6c40b7a2c6f50e15c0b70a6665f98329e3fa75a5fd86c09d896"
+  },
+  {
+    "name": "explode_back2.png",
+    "dimensions": [148, 88],
+    "key": "3a00e9b2ecabf3885a1ea212f5cb8eac",
+    "sha256": "d078e9383ffd92a6e68e6bd1528aa179f209106087cd677d814221c6421ff27a"
+  },
+  {
+    "name": "explode.png",
+    "dimensions": [18, 83],
+    "key": "33b1f82da586c81a2022e158cbbbcfe9",
+    "sha256": "235548628bb464b2feda8bfb85bee81bee0b723c9e05dbec3ec8bad2f74b9d90"
+  }
+]

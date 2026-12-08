@@ -104,11 +104,13 @@ test("Rap HUD draws native blue/white/judged bars without pitched stars", async 
     s.events = s.events.slice(0, 1);
     for (const [time, results, key] of [
       [0, {}, "rapBlue"],
+      [0.99, { 0: 2 }, "rapBlue"],
+      [1, { 0: 1 }, "rapBlue"],
       [1.1, {}, "rapWhite"],
       [1.1, { 0: 2 }, "rapGreen"],
       [1.1, { 0: 1 }, "rapRed"],
       [1.1, { 0: 4 }, "rapYellow"],
-      [0, {}, "rapBlue"],
+      [0, { 0: 4 }, "rapBlue"],
     ]) {
       calls.length = 0;
       hud.update({
@@ -121,6 +123,7 @@ test("Rap HUD draws native blue/white/judged bars without pitched stars", async 
       });
       const bar = calls.find((c) => c[0] === key);
       assert.ok(bar, key);
+      assert.equal(calls.filter((c) => /^rap(Blue|White|Green|Red|Yellow)$/.test(c[0])).length, 1);
       assert.equal(bar[3], 8);
       assert.ok(bar[4] > 50);
       assert.ok(
@@ -128,6 +131,34 @@ test("Rap HUD draws native blue/white/judged bars without pitched stars", async 
           ["star", "headCore", "sentenceTail", "left", "middle", "right"].includes(c[0]),
         ),
       );
+    }
+    const layout = Chart.layout(Chart.prepare(s), 0, 1024),
+      crossing = 1 + (layout.anchor - 187) / layout.speed;
+    for (const [age, reduced, expected] of [
+      [-0.001, false, 0],
+      [0.02, false, 3],
+      [0.041, false, 0],
+      [0.02, true, 0],
+      [0.02, false, 3],
+    ]) {
+      calls.length = 0;
+      hud.reducedMotion = reduced;
+      hud.update({
+        score: s,
+        time: crossing + age,
+        duration: 10,
+        state: { rapResults: { 0: 2 } },
+        duet: false,
+        panel: "normal",
+      });
+      assert.equal(calls.filter((c) => c[0].startsWith("rapFlash")).length, expected);
+      if (expected) {
+        const glow = hud.sprites.find(
+          (sprite) => sprite.visible && sprite.texture === hud.textures.rapFlashGlow,
+        );
+        assert.ok(Math.abs(glow.alpha - 1) < 1e-10);
+        assert.equal(glow.blendMode, "add");
+      }
     }
   } finally {
     Assets.load = load;
