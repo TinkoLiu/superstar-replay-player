@@ -115,13 +115,13 @@ test("legacy auxiliary checksums, lengths and version boundaries still reject co
   assert.throws(() => parse(bytes.subarray(0, -1)), /数据截断/);
   const unsupported = Buffer.from(bytes);
   unsupported[4] = 7;
-  assert.throws(() => parse(unsupported), /仅支持 SSRP/);
+  assert.throws(() => parse(unsupported), /不支持的 SSRP 版本/);
   assert.throws(() => SRP.eventPacket(event, []), /不支持的 SRP 事件类型/);
 });
 
 test("all legacy animation ID boundaries match the native conversion", () => {
   const values = [6, 7, 12, 13, 14, 15, 18, 19, 28, 29, 53, 54, 63, 64, 255];
-  const result = SRP.eventPacket(packet(values), Array(42).fill(0), true);
+  const result = SRP.eventPacket(packet(values), Array(42).fill(0), 6);
   assert.deepEqual(
     result.records.map((r) => r.changes[0].value),
     [70, 0, 5, 255, 255, 32, 35, 16, 25, 255, 255, 48, 57, 255, 255],

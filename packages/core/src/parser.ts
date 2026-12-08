@@ -341,30 +341,38 @@ export class SRP {
     return { format, division, tracks, notes, lyrics, events };
   }
 
-  static eventPacket(bytes: Bytes, state: EventState, legacy2009 = false): EventPacket {
-    const r = new Reader(bytes);
-    check(r.u16() === (legacy2009 ? 13 : 22), "不支持的 SRP 事件类型");
+  static eventPacket(
+    bytes: Bytes,
+    state: EventState,
+    stage = 0,
+    sourceMarker = stage,
+  ): EventPacket {
+    const r = new Reader(bytes),
+      noChecksum = stage > 0 && stage <= 11;
+    // 0x44E960 rewrites old packet types without inspecting their original value.
+    check(r.u16() === 22 || stage > 0, "不支持的 SRP 事件类型");
     const clock = r.u32(),
       duration = r.u32(),
       sequence = r.u16(),
       transport = hex(r.take(5)),
-      slots = r.u8();
+      slots = stage > 0 && stage <= 3 ? 1 : r.u8();
     check(slots <= 3, "事件扩展槽数量无效");
     const optional = [];
-    for (let i = 0; i < slots; i++) optional.push(hex(r.take(r.u8())));
+    for (let i = 0; i < slots; i++)
+      optional.push(stage > 0 && stage <= 2 ? "" : hex(r.take(r.u8())));
     const count = r.u16(),
       records: ReplayRecord[] = [];
     for (let i = 0; i < count; i++) {
       const start = r.pos,
         clock = r.u32(),
         size = r.u16(),
-        checksum = legacy2009 ? 0 : r.u8(),
-        headerSize = legacy2009 ? 6 : 7;
+        checksum = noChecksum ? 0 : r.u8(),
+        headerSize = noChecksum ? 6 : 7;
       check(size >= headerSize, "事件记录长度无效");
       const tlv = r.take(size - headerSize);
       // 0x49FB30's empty-record branch leaves the checksum byte uninitialized.
       check(
-        legacy2009 || !tlv.length || (tlv.reduce((a, b) => a + b, 0) & 255) === checksum,
+        noChecksum || !tlv.length || (tlv.reduce((a, b) => a + b, 0) & 255) === checksum,
         "事件记录校验失败",
       );
       const t = new Reader(tlv),
@@ -384,21 +392,33 @@ export class SRP {
             value = [v.getFloat32(0, true), v.getFloat32(4, true)];
           } else value = raw.reduce((sum, b, i) => sum + b * 256 ** i, 0);
         }
-        // Client 0x44E420, pre-stage-11 branch: old animation IDs become current IDs.
-        if (legacy2009 && field === 24 && length === 1) {
+        // Client 0x44E420 selects the animation table by the original header marker.
+        if (noChecksum && field === 24 && length === 1) {
           const old = raw[0];
           value =
-            old <= 6
-              ? old + 64
-              : old <= 12
-                ? old - 7
-                : old >= 15 && old <= 18
-                  ? old + 17
-                  : old >= 19 && old <= 28
-                    ? old - 3
-                    : old >= 54 && old <= 63
-                      ? old - 6
-                      : 255;
+            sourceMarker === 11
+              ? old >= 16 && old <= 21
+                ? old - 16
+                : old >= 28 && old <= 37
+                  ? old - 12
+                  : old >= 24 && old <= 27
+                    ? old + 8
+                    : old >= 63 && old <= 72
+                      ? old - 15
+                      : old >= 9 && old <= 15
+                        ? old + 55
+                        : 255
+              : old <= 6
+                ? old + 64
+                : old <= 12
+                  ? old - 7
+                  : old >= 15 && old <= 18
+                    ? old + 17
+                    : old >= 19 && old <= 28
+                      ? old - 3
+                      : old >= 54 && old <= 63
+                        ? old - 6
+                        : 255;
         }
         state[field] = value;
         changes.push({ field, reset: length === 0, value } as EventChange);
@@ -429,6 +449,47 @@ export class SRP {
     return { clock, duration, sequence, transport, optional, records };
   }
 
+  // Client 0x44E670: stage 12's unmarked second stream overstates packet/record sizes.
+  static repairLegacyPacket(r: Reader, declared: number) {
+    const start = r.pos;
+    const probe = new Reader(r.bytes.subarray(start));
+    probe.take(17);
+    const slots = probe.u8();
+    check(slots <= 3, "事件扩展槽数量无效");
+    for (let i = 0; i < slots; i++) probe.take(probe.u8());
+    const countOffset = probe.pos,
+      count = probe.u16();
+    check(declared - count >= probe.pos, "旧版事件修复长度无效");
+    const raw = r.take(declared - count).slice();
+    if (!count) return { raw, missing: 0, dropped: 0 };
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    let pos = probe.pos,
+      kept = 0;
+    while (kept < count && pos + 7 <= raw.length) {
+      const size = view.getUint16(pos + 4, true);
+      check(size >= 7, "事件记录长度无效");
+      let length = 0;
+      while (length <= size - count - 9) {
+        check(pos + 8 + length < raw.length, "旧版事件修复字段越界");
+        const next = length + raw[pos + 8 + length] + 2;
+        if (next > size - count - 7) break;
+        length = next;
+        if (length >= size - 7) break;
+      }
+      check(pos + 7 + length <= raw.length, "旧版事件修复字段越界");
+      kept++;
+      if (size !== length + 7) {
+        view.setUint16(pos + 4, length + 7, true);
+        raw[pos + 6] = raw.subarray(pos + 7, pos + 7 + length).reduce((a, b) => a + b, 0) & 255;
+        pos += length + 7;
+        break;
+      }
+      pos += size;
+    }
+    view.setUint16(countOffset, kept, true);
+    return { raw: raw.subarray(0, pos), missing: count, dropped: count - kept };
+  }
+
   static oggPage(packet: Bytes, index: number, flags: number, granule: number) {
     const n = Math.floor(packet.length / 255) + 1;
     check(n <= 255, "Vorbis 包过大");
@@ -449,72 +510,114 @@ export class SRP {
     return b;
   }
 
-  static normalize2009(bytes: Bytes) {
+  // Client 0x44EA10 / 0x455700: index is the native conversion stage.
+  static versions = [
+    0x01160011, 0x01070000, 0x01090002, 0x010a0003, 0x010b0005, 0x010c0005, 0x010d0006, 0x010d0009,
+    0x010d000b, 0x010e000c, 0x010f000d, 0x0114000f, 0x0115000f, 0x0116000f, 0x01160010,
+  ];
+
+  static headerSize(stage: number) {
+    return stage === 1
+      ? 121
+      : stage <= 3 && stage > 0
+        ? 125
+        : stage <= 5 && stage > 0
+          ? 126
+          : stage === 6
+            ? 127
+            : stage <= 10 && stage > 0
+              ? 131
+              : 132;
+  }
+
+  static normalizeLegacy(bytes: Bytes, stage: number) {
     const r = new Reader(bytes);
-    check(["5353525006000d01", "5353525009000d01"].includes(hex(r.take(8))), "不支持的旧版 SRP");
-    const stage7 = bytes[4] === 9;
-    r.take(stage7 ? 123 : 119);
-    // Client stages 6–14, collapsed: only structural fields need a parsing image.
-    const parts = [
-      bytes.subarray(0, 33),
-      new Uint8Array(1),
-      bytes.subarray(33, stage7 ? 131 : 127),
-      stage7 ? new Uint8Array(0) : Uint8Array.of(255, 255, 0, 0),
-    ];
+    let header = r.take(SRP.headerSize(stage));
+    if (stage === 1)
+      header = join([header.subarray(0, 24), new Uint8Array(8), header.subarray(28)]);
+    if (stage <= 3)
+      header = join([header.subarray(0, 32), Uint8Array.of(stage), header.subarray(32)]);
+    if (stage <= 5) header = join([header.subarray(0, 58), new Uint8Array(1), header.subarray(58)]);
+    if (stage <= 6) header = join([header, Uint8Array.of(255, 255, 0, 0)]);
+    if (stage <= 10)
+      header = join([header.subarray(0, 33), new Uint8Array(1), header.subarray(33)]);
+    const parts = [header];
     const start = r.pos;
     for (let i = 0; i < 2; i++) r.blob();
     r.take(28);
     parts.push(bytes.subarray(start, r.pos));
-    r.take(8); // retired counts 6 and 7
+    if (stage <= 8) r.take(8);
     const credits = r.pos;
     for (let i = 0; i < 6; i++) r.blob();
-    if (stage7) for (let i = 0; i < 2; i++) r.take(r.u8());
+    if (stage >= 7) for (let i = 0; i < 2; i++) r.take(r.u8());
     parts.push(bytes.subarray(credits, r.pos));
-    if (!stage7) parts.push(new Uint8Array(2));
+    if (stage <= 6) parts.push(new Uint8Array(2));
     for (let i = 0; i < 2; i++) {
-      const a = r.take(161);
-      parts.push(
-        new Uint8Array(1),
-        a.subarray(0, 11),
-        Uint8Array.of(1, 0),
-        new Uint8Array(4),
-        a.subarray(11, 35),
-        a.subarray(47, 63),
-        new Uint8Array(4),
-        a.subarray(95, 99),
-        a.subarray(107),
+      let a = r.take(
+        stage === 1
+          ? 265
+          : stage <= 3
+            ? 332
+            : stage <= 8
+              ? 161
+              : stage === 9
+                ? 111
+                : stage <= 13
+                  ? 115
+                  : 119,
       );
+      if (stage === 1)
+        a = join([a.subarray(0, 237), new Uint8Array(60), a.subarray(237), new Uint8Array(7)]);
+      if (stage <= 3)
+        a = join([
+          a.subarray(0, 4),
+          a.subarray(192, 196),
+          a.subarray(61, 62),
+          a.subarray(158, 160),
+          a.subarray(36, 60),
+          a.subarray(66, 138),
+          a.subarray(197, 237),
+          new Uint8Array(14).fill(4),
+        ]);
+      if (stage <= 8)
+        a = join([
+          a.subarray(0, 11),
+          Uint8Array.of(1, 0),
+          a.subarray(11, 35),
+          a.subarray(47, 63),
+          a.subarray(95, 99),
+          a.subarray(107),
+        ]);
+      if (stage <= 9) a = join([a.subarray(0, 53), new Uint8Array(4), a.subarray(53)]);
+      if (stage <= 13) a = join([a.subarray(0, 13), new Uint8Array(4), a.subarray(13)]);
+      parts.push(new Uint8Array(1), a);
     }
-    for (let i = 0; i < 2; i++) parts.push(r.take(62), new Uint8Array(10));
-    // Auxiliary blocks and streams keep their original encoding and offsets within each packet.
+    for (let i = 0; i < 2; i++) {
+      let a = r.take(
+        stage === 1
+          ? 58
+          : stage === 2
+            ? 86
+            : stage === 3
+              ? 87
+              : stage <= 7
+                ? 62
+                : stage <= 10
+                  ? 63
+                  : 72,
+      );
+      if (stage === 1) a = join([a, new Uint8Array(28)]);
+      if (stage <= 3) a = join([a.subarray(0, 8), a.subarray(24, 40), a.subarray(48, 86)]);
+      if (stage <= 7) a = join([a, new Uint8Array(1)]);
+      if (stage <= 10) a = join([a, new Uint8Array(9)]);
+      parts.push(a);
+    }
+    // Memory-only parsing image: payloads retain source encoding; never export as converted SRP.
     parts.push(bytes.subarray(r.pos));
     const result = join(parts);
     result.set([17, 0, 22, 1], 4);
-    if (!result[32]) result[32] = stage7 ? 7 : 6;
-    return result;
-  }
-
-  static normalizeLegacy(bytes: Bytes) {
-    const r = new Reader(bytes);
-    check(hex(r.take(8)) === "5353525010001601", "不支持的旧版 SRP");
-    r.take(124);
-    for (let i = 0; i < 2; i++) r.blob();
-    r.take(28); // flags and six counts
-    for (let i = 0; i < 6; i++) r.blob();
-    for (let i = 0; i < 2; i++) r.take(r.u8());
-    const appearance = r.pos;
-    r.take(238 + 144);
-    // Client 0x455250: prepend zero to each 119-byte appearance; all payloads stay intact.
-    const result = join([
-      bytes.subarray(0, appearance),
-      new Uint8Array(1),
-      bytes.subarray(appearance, appearance + 119),
-      new Uint8Array(1),
-      bytes.subarray(appearance + 119),
-    ]);
-    result[4] = 17;
-    if (!result[32]) result[32] = 14;
-    // Memory-only parsing image, not a serialized SRP: retain source checksum, do not export as a converted file.
+    if (!result[32]) result[32] = stage;
+    if (stage <= 12) result[32] &= ~0x40;
     return result;
   }
 
@@ -543,28 +646,25 @@ export class SRP {
 
   static parse(buffer: ArrayBuffer, progress: (message: string) => void = () => {}): Replay {
     const original = new Uint8Array(buffer),
-      signature = hex(new Reader(original).take(8));
-    check(
-      ["5353525011001601", "5353525010001601", "5353525006000d01", "5353525009000d01"].includes(
-        signature,
-      ),
-      "仅支持 SSRP 0x010D0006 / 0x010D0009 / 0x01160010 / 0x01160011",
-    );
-    const legacy2009 = original[4] === 6 || original[4] === 9,
-      legacy = original[4] === 16;
-    if (legacy) progress("正在内存中适配旧版 SSRP 0x10 → 0x11");
-    if (legacy2009) progress(`正在内存中适配旧版 SSRP 0x010D000${original[4]}`);
-    const bytes = legacy2009
-        ? SRP.normalize2009(original)
-        : legacy
-          ? SRP.normalizeLegacy(original)
-          : original,
+      input = new Reader(new Reader(original).take(8));
+    check(hex(input.take(4)) === "53535250", "不支持的 SRP 文件签名");
+    const version = input.u32(),
+      stage = SRP.versions.indexOf(version);
+    check(stage >= 0, "不支持的 SSRP 版本");
+    const legacy = stage !== 0,
+      plainAux = stage > 0 && stage <= 7,
+      sourceMarker = stage <= 3 && legacy ? stage : original[32] || stage,
+      repairSecond = stage === 12 && original[32] !== 0 && !(original[32] & 0x40);
+    if (legacy) progress(`正在内存中适配旧版 SSRP 0x${version.toString(16).padStart(8, "0")}`);
+    const bytes = legacy ? SRP.normalizeLegacy(original, stage) : original,
       r = new Reader(bytes),
       warnings = [],
       downloads: Replay["downloads"] = [];
-    if (legacy) warnings.push("旧版 0x10 已适配为 0x11");
-    if (legacy2009)
-      warnings.push(`旧版 0x010D000${original[4]} 已适配；原格式事件记录没有校验字节。`);
+    if (stage === 14) warnings.push("旧版 0x10 已适配为 0x11");
+    else if (legacy)
+      warnings.push(
+        `旧版 0x${version.toString(16).padStart(8, "0")} 已适配。${stage <= 11 ? "原格式事件记录没有校验字节。" : ""}`,
+      );
     const section = (name: string, n: number) => {
       const b = r.take(n);
       downloads.push({ name, bytes: b });
@@ -608,9 +708,9 @@ export class SRP {
       if (!raw.length) continue;
       let decoded;
       try {
-        decoded = SRP.decodeAux(raw, songIds[i], legacy2009);
+        decoded = SRP.decodeAux(raw, songIds[i], plainAux);
       } catch (error) {
-        if (legacy2009 || !(error instanceof Error) || error.message !== "辅助块校验失败")
+        if (plainAux || !(error instanceof Error) || error.message !== "辅助块校验失败")
           throw error;
         // Native 0x415EF0 also saves with song ID + 1 when its mode byte is not 0xFF.
         decoded = SRP.decodeAux(raw, (songIds[i] + 1) >>> 0);
@@ -677,14 +777,23 @@ export class SRP {
           blocks: [],
         }),
       );
+      let missingBytes = 0;
       for (let f = 0; f < count; f++) {
         if (!totals[f]) continue;
         for (let c = 0; c < 3; c++) {
-          const offset = r.pos,
-            raw = r.take(lengths[c][f]);
+          const offset = r.pos;
+          let raw: Bytes;
+          if (repairSecond && s === 1 && c === 0 && lengths[c][f]) {
+            const repaired = SRP.repairLegacyPacket(r, lengths[c][f]);
+            raw = repaired.raw;
+            missingBytes += repaired.missing;
+            warnings.push(
+              `旧版第二路第 ${f} 帧按客户端规则修复，舍弃 ${repaired.dropped} 条损坏记录。`,
+            );
+          } else raw = r.take(lengths[c][f]);
           if (!raw.length) continue;
           if (!c) {
-            const packet = SRP.eventPacket(raw, state, legacy2009);
+            const packet = SRP.eventPacket(raw, state, stage, sourceMarker);
             packets.push({ ...packet, offset, frame: f });
           } else {
             const a = new Reader(raw),
@@ -717,7 +826,7 @@ export class SRP {
         }
         if (f % 200 === 0) progress(`正在解析数据流 ${s + 1}：${f} / ${count} 帧`);
       }
-      check(r.pos - start === streamSizes[s], "回放数据流长度不匹配");
+      check(r.pos - start === streamSizes[s] - missingBytes, "回放数据流长度不匹配");
       downloads.push({ name: `stream-${s}.bin`, bytes: bytes.subarray(start, r.pos) });
       const records = packets.flatMap((p) => p.records).sort((a, b) => a.time - b.time);
       const missing = [];
@@ -761,10 +870,10 @@ export class SRP {
       }
     }
     r.eof();
-    if (legacy || legacy2009)
+    if (legacy)
       downloads.find((d) => d.name === "header.bin")!.bytes = original.subarray(
         0,
-        legacy2009 ? (original[4] === 6 ? 127 : 131) : 132,
+        SRP.headerSize(stage),
       );
     return {
       metadata: {
