@@ -169,18 +169,18 @@ export class SRP {
     return (v ^ (v >>> 18)) >>> 0;
   }
 
-  static decodeAux(raw: Bytes, seed: number) {
+  static decodeAux(raw: Bytes, seed: number, plain = false) {
     const b = raw.slice(),
       key = SRP.firstMT(seed);
     const width = b.length >= 25700 ? 256 : b.length >= 12900 ? 128 : b.length >= 6500 ? 64 : 32;
     const count = Math.min(100, Math.floor(b.length / (width + 1))),
       shift = { 256: 0, 128: 1, 64: 2, 32: 3 }[width];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; !plain && i < count; i++) {
       const j = count + i * width + (((key >>> ((i & 3) * 8)) & 255) >>> shift);
       check(j < b.length, "辅助块交换位置越界");
       [b[i], b[j]] = [b[j], b[i]];
     }
-    const decoded = xorDecode(b, key);
+    const decoded = plain ? b : xorDecode(b, key);
     check(
       decoded.length > 0 && decoded[0] === (decoded.subarray(1).reduce((a, v) => a + v, 0) & 255),
       "辅助块校验失败",
@@ -341,9 +341,9 @@ export class SRP {
     return { format, division, tracks, notes, lyrics, events };
   }
 
-  static eventPacket(bytes: Bytes, state: EventState): EventPacket {
+  static eventPacket(bytes: Bytes, state: EventState, legacy2009 = false): EventPacket {
     const r = new Reader(bytes);
-    check(r.u16() === 22, "不支持的 SRP 事件类型");
+    check(r.u16() === (legacy2009 ? 13 : 22), "不支持的 SRP 事件类型");
     const clock = r.u32(),
       duration = r.u32(),
       sequence = r.u16(),
@@ -358,11 +358,15 @@ export class SRP {
       const start = r.pos,
         clock = r.u32(),
         size = r.u16(),
-        checksum = r.u8();
-      check(size >= 7, "事件记录长度无效");
-      const tlv = r.take(size - 7);
+        checksum = legacy2009 ? 0 : r.u8(),
+        headerSize = legacy2009 ? 6 : 7;
+      check(size >= headerSize, "事件记录长度无效");
+      const tlv = r.take(size - headerSize);
       // 0x49FB30's empty-record branch leaves the checksum byte uninitialized.
-      check(!tlv.length || (tlv.reduce((a, b) => a + b, 0) & 255) === checksum, "事件记录校验失败");
+      check(
+        legacy2009 || !tlv.length || (tlv.reduce((a, b) => a + b, 0) & 255) === checksum,
+        "事件记录校验失败",
+      );
       const t = new Reader(tlv),
         changes = [];
       while (t.pos < tlv.length) {
@@ -379,6 +383,22 @@ export class SRP {
             const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
             value = [v.getFloat32(0, true), v.getFloat32(4, true)];
           } else value = raw.reduce((sum, b, i) => sum + b * 256 ** i, 0);
+        }
+        // Client 0x44E420, pre-stage-11 branch: old animation IDs become current IDs.
+        if (legacy2009 && field === 24 && length === 1) {
+          const old = raw[0];
+          value =
+            old <= 6
+              ? old + 64
+              : old <= 12
+                ? old - 7
+                : old >= 15 && old <= 18
+                  ? old + 17
+                  : old >= 19 && old <= 28
+                    ? old - 3
+                    : old >= 54 && old <= 63
+                      ? old - 6
+                      : 255;
         }
         state[field] = value;
         changes.push({ field, reset: length === 0, value } as EventChange);
@@ -427,6 +447,51 @@ export class SRP {
     for (const byte of b) crc = ((crc << 8) ^ crcTable[((crc >>> 24) ^ byte) & 255]) >>> 0;
     v.setUint32(22, crc, true);
     return b;
+  }
+
+  static normalize2009(bytes: Bytes) {
+    const r = new Reader(bytes);
+    check(["5353525006000d01", "5353525009000d01"].includes(hex(r.take(8))), "不支持的旧版 SRP");
+    const stage7 = bytes[4] === 9;
+    r.take(stage7 ? 123 : 119);
+    // Client stages 6–14, collapsed: only structural fields need a parsing image.
+    const parts = [
+      bytes.subarray(0, 33),
+      new Uint8Array(1),
+      bytes.subarray(33, stage7 ? 131 : 127),
+      stage7 ? new Uint8Array(0) : Uint8Array.of(255, 255, 0, 0),
+    ];
+    const start = r.pos;
+    for (let i = 0; i < 2; i++) r.blob();
+    r.take(28);
+    parts.push(bytes.subarray(start, r.pos));
+    r.take(8); // retired counts 6 and 7
+    const credits = r.pos;
+    for (let i = 0; i < 6; i++) r.blob();
+    if (stage7) for (let i = 0; i < 2; i++) r.take(r.u8());
+    parts.push(bytes.subarray(credits, r.pos));
+    if (!stage7) parts.push(new Uint8Array(2));
+    for (let i = 0; i < 2; i++) {
+      const a = r.take(161);
+      parts.push(
+        new Uint8Array(1),
+        a.subarray(0, 11),
+        Uint8Array.of(1, 0),
+        new Uint8Array(4),
+        a.subarray(11, 35),
+        a.subarray(47, 63),
+        new Uint8Array(4),
+        a.subarray(95, 99),
+        a.subarray(107),
+      );
+    }
+    for (let i = 0; i < 2; i++) parts.push(r.take(62), new Uint8Array(10));
+    // Auxiliary blocks and streams keep their original encoding and offsets within each packet.
+    parts.push(bytes.subarray(r.pos));
+    const result = join(parts);
+    result.set([17, 0, 22, 1], 4);
+    if (!result[32]) result[32] = stage7 ? 7 : 6;
+    return result;
   }
 
   static normalizeLegacy(bytes: Bytes) {
@@ -480,16 +545,26 @@ export class SRP {
     const original = new Uint8Array(buffer),
       signature = hex(new Reader(original).take(8));
     check(
-      ["5353525011001601", "5353525010001601"].includes(signature),
-      "仅支持 SSRP 0x10 / 0x11（0x0116）",
+      ["5353525011001601", "5353525010001601", "5353525006000d01", "5353525009000d01"].includes(
+        signature,
+      ),
+      "仅支持 SSRP 0x010D0006 / 0x010D0009 / 0x01160010 / 0x01160011",
     );
-    const legacy = original[4] === 16;
+    const legacy2009 = original[4] === 6 || original[4] === 9,
+      legacy = original[4] === 16;
     if (legacy) progress("正在内存中适配旧版 SSRP 0x10 → 0x11");
-    const bytes = legacy ? SRP.normalizeLegacy(original) : original,
+    if (legacy2009) progress(`正在内存中适配旧版 SSRP 0x010D000${original[4]}`);
+    const bytes = legacy2009
+        ? SRP.normalize2009(original)
+        : legacy
+          ? SRP.normalizeLegacy(original)
+          : original,
       r = new Reader(bytes),
       warnings = [],
       downloads: Replay["downloads"] = [];
     if (legacy) warnings.push("旧版 0x10 已适配为 0x11");
+    if (legacy2009)
+      warnings.push(`旧版 0x010D000${original[4]} 已适配；原格式事件记录没有校验字节。`);
     const section = (name: string, n: number) => {
       const b = r.take(n);
       downloads.push({ name, bytes: b });
@@ -533,9 +608,10 @@ export class SRP {
       if (!raw.length) continue;
       let decoded;
       try {
-        decoded = SRP.decodeAux(raw, songIds[i]);
+        decoded = SRP.decodeAux(raw, songIds[i], legacy2009);
       } catch (error) {
-        if (!(error instanceof Error) || error.message !== "辅助块校验失败") throw error;
+        if (legacy2009 || !(error instanceof Error) || error.message !== "辅助块校验失败")
+          throw error;
         // Native 0x415EF0 also saves with song ID + 1 when its mode byte is not 0xFF.
         decoded = SRP.decodeAux(raw, (songIds[i] + 1) >>> 0);
         check(
@@ -608,7 +684,7 @@ export class SRP {
             raw = r.take(lengths[c][f]);
           if (!raw.length) continue;
           if (!c) {
-            const packet = SRP.eventPacket(raw, state);
+            const packet = SRP.eventPacket(raw, state, legacy2009);
             packets.push({ ...packet, offset, frame: f });
           } else {
             const a = new Reader(raw),
@@ -685,7 +761,11 @@ export class SRP {
       }
     }
     r.eof();
-    if (legacy) downloads.find((d) => d.name === "header.bin")!.bytes = original.subarray(0, 132);
+    if (legacy || legacy2009)
+      downloads.find((d) => d.name === "header.bin")!.bytes = original.subarray(
+        0,
+        legacy2009 ? (original[4] === 6 ? 127 : 131) : 132,
+      );
     return {
       metadata: {
         version: 17,
