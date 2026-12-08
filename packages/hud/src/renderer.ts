@@ -408,7 +408,8 @@ export class Hud implements PlayerHud {
             : [0]
         : [0]) {
         const initial = partitioned ? (bar.role === 2 ? 6 : bar.role === 3 ? 7 : 5) : 5,
-          color = state?.rapResults?.[bar.group] ?? (bar.x <= 187 ? 0 : initial),
+          // Recorded judgments can arrive before the visible bar reaches the line.
+          color = bar.x <= 187 ? (state?.rapResults?.[bar.group] ?? 0) : initial,
           key = (
             [
               "rapWhite",
@@ -429,6 +430,18 @@ export class Hud implements PlayerHud {
           partitioned ? noteSpan : pitchHeight,
         ).mask = this.noteMask;
       }
+    // 0x69F1C0 / 0x69EEA0: three fixed textures, a 40 ms triangular alpha pulse.
+    const flashAge = Math.min(
+      ...mesh.rapBars.filter((bar) => bar.x <= 187).map((bar) => (187 - bar.x) / layout.speed),
+    );
+    if (!this.reducedMotion && flashAge < 0.04) {
+      const alpha = 1 - Math.abs(flashAge - 0.02) / 0.02;
+      this.sprite("rapFlashBack", 59, 117, 197, 88).alpha = 0.5 + alpha * 0.5;
+      const glow = this.sprite("rapFlashGlow", 91, 118, 148, 88),
+        line = this.sprite("rapFlashLine", 182, 121, 18, 83);
+      glow.alpha = line.alpha = alpha;
+      glow.blendMode = line.blendMode = "add";
+    }
     for (const group of mesh.drawGroups)
       for (const row of partitioned
         ? group.role === 3
