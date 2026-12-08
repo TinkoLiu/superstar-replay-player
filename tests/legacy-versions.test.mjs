@@ -75,6 +75,17 @@ function fixture(stage, marker = 0, repairCount = 0) {
   const appearance = Buffer.from(Array.from({ length: appearanceSize }, (_, i) => i & 255));
   const extra = Buffer.alloc(extraSize);
   extra.writeUInt32LE(12345, stage && stage <= 3 ? 54 : 30);
+  const aux =
+    stage && stage <= 7
+      ? Buffer.concat([
+          Buffer.alloc(42),
+          Buffer.from("4d546864000000060000000101e04d54726b0000000400ff2f00", "hex"),
+        ])
+      : Buffer.alloc(0);
+  if (aux.length) {
+    aux[41] = 1;
+    aux[0] = aux.subarray(1).reduce((a, b) => a + b, 0) & 255;
+  }
   const first = event(stage),
     second = event(
       stage,
@@ -102,8 +113,8 @@ function fixture(stage, marker = 0, repairCount = 0) {
     appearance,
     extra,
     extra,
-    blob(Buffer.alloc(0)),
-    blob(Buffer.alloc(0)),
+    blob(aux),
+    blob(aux),
     u16(firstSize),
     u32(firstSize),
     u32(secondSize),
@@ -119,7 +130,7 @@ function fixture(stage, marker = 0, repairCount = 0) {
     second,
     audio,
   ]);
-  return { bytes, appearance, first, second };
+  return { bytes, appearance, first, second, aux };
 }
 
 test.each(layouts.map((l, stage) => [stage, l[0].toString(16)]))(
@@ -133,6 +144,8 @@ test.each(layouts.map((l, stage) => [stage, l[0].toString(16)]))(
     assert.deepEqual(result.metadata.songIds, [123, 456]);
     assert.deepEqual(result.metadata.titles, ["First", "Second"]);
     assert.equal(result.metadata.settlement.players[0].total, 12345);
+    assert.equal(result.metadata.sourceVersion, layouts[stage][0] & 255);
+    assert.equal(result.scores.length, stage && stage <= 7 ? 2 : 0);
     assert.equal(result.streams.length, 2);
     assert.equal(result.audio.length, 2);
     for (const stream of result.streams) {
@@ -146,7 +159,41 @@ test.each(layouts.map((l, stage) => [stage, l[0].toString(16)]))(
       assert.deepEqual([...download("appearance-0.bin").subarray(14, 18)], [0, 0, 0, 0]);
     if (stage && stage <= 3)
       assert.deepEqual([...download("appearance-0.bin").subarray(-14)], Array(14).fill(4));
+    if (stage >= 4 && stage <= 8) {
+      const a = download("appearance-0.bin");
+      assert.deepEqual([...a.subarray(12, 18)], [1, 0, 0, 0, 0, 0]);
+      assert.deepEqual([...a.subarray(58, 66)], [0, 0, 0, 0, 95, 96, 97, 98]);
+    }
     assert.throws(() => parse(bytes.subarray(0, -1)), /数据截断/);
+  },
+);
+
+test.each([1, 2, 3, 4, 5, 6, 7])("stage %i plain MIDI checksum rejects corruption", (stage) => {
+  const { bytes, aux } = fixture(stage);
+  bytes[bytes.indexOf(aux)] ^= 1;
+  assert.throws(() => parse(bytes), /辅助块校验失败/);
+});
+
+test("legacy record lengths and version boundaries reject corruption", () => {
+  const { bytes, first } = fixture(6);
+  const brokenEvent = Buffer.from(bytes);
+  brokenEvent.writeUInt16LE(5, brokenEvent.indexOf(first) + 27);
+  assert.throws(() => parse(brokenEvent), /事件记录长度无效/);
+  const unsupported = Buffer.from(bytes);
+  unsupported[4] = 7;
+  assert.throws(() => parse(unsupported), /不支持的 SSRP 版本/);
+  assert.throws(() => SRP.eventPacket(first, []), /不支持的 SRP 事件类型/);
+});
+
+test.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])(
+  "stage %i animation ID boundaries match the native conversion",
+  (stage) => {
+    const values = [0, 6, 7, 12, 13, 14, 15, 18, 19, 28, 29, 53, 54, 63, 64, 255];
+    const result = SRP.eventPacket(event(stage, values), Array(42).fill(0), stage);
+    assert.deepEqual(
+      result.records.map((r) => r.changes[0].value),
+      [64, 70, 0, 5, 255, 255, 32, 35, 16, 25, 255, 255, 48, 57, 255, 255],
+    );
   },
 );
 
