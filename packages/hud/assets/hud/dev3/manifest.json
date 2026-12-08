@@ -1,0 +1,42 @@
+[
+  {
+    "id": 103038,
+    "pack": 4,
+    "offset": 15760699,
+    "size": 1109,
+    "extra": 13407,
+    "flag": 113,
+    "key": "b4f8e4b2f56f38619710bd0436460990",
+    "width": 310,
+    "height": 27,
+    "status": "exported",
+    "type": "png",
+    "file": "png/103038.png",
+    "index": "indexs",
+    "paths": [],
+    "outputs": ["indexs/unresolved/png/103038.png"],
+    "sha256": "afb43a2844e9f9ff9900b5cdd8e7e8b5125ac79ad6447ed2da95b4641909f7be",
+    "exportedFile": "fill-original.png",
+    "originalPathResolved": false
+  },
+  {
+    "id": 13407,
+    "pack": 4,
+    "offset": 15761808,
+    "size": 844,
+    "extra": 88958,
+    "flag": 10,
+    "key": "59839c1e52304b666911592d88c2569a",
+    "width": 310,
+    "height": 27,
+    "status": "exported",
+    "type": "png",
+    "file": "png/013407.png",
+    "index": "indexs",
+    "paths": [],
+    "outputs": ["indexs/unresolved/png/013407.png"],
+    "sha256": "80a64a56b9cee55612565bb003b45d3c0dc32cbec65a62f4db2d8e6f242d19df",
+    "exportedFile": "frame-original.png",
+    "originalPathResolved": false
+  }
+]

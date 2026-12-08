@@ -1,0 +1,58 @@
+[
+  {
+    "name": "mianban1.png",
+    "gamePath": "data/uires/images/game/mianban1.png",
+    "id": 2814,
+    "sha256": "7e331a001b85e481e370d2bfd1055a6f8d03d73f6e0e9fa512f22ff40b1f6433",
+    "dimensions": [1024, 576]
+  },
+  {
+    "name": "mianban2.png",
+    "gamePath": "data/uires/images/game/mianban2.png",
+    "id": 90659,
+    "sha256": "602bba6d808cecedcd6f02d7d3c47dc32451b757531f1dba676dfb83b18da97c",
+    "dimensions": [1024, 132]
+  },
+  {
+    "name": "yanchangtiao.png",
+    "gamePath": "data/uires/images/game/yanchangtiao.png",
+    "id": 87378,
+    "sha256": "a39669d2ad3bba3a974319e1d697cf7472f3d9d10a54e6014454fc3c939351bc",
+    "dimensions": [130, 60]
+  },
+  {
+    "name": "yanchangzhezhao.png",
+    "gamePath": "data/uires/images/game/yanchangzhezhao.png",
+    "id": 114794,
+    "sha256": "85f06f1113a879b3ba595c75b77896d5c60c5889647c23354fa02aaf059a1f36",
+    "dimensions": [144, 73]
+  },
+  {
+    "name": "fenshujindu.png",
+    "gamePath": "data/uires/images/game/fenshujindu.png",
+    "id": 113746,
+    "sha256": "206aee399e5a20bf07627557707655b5f60bf7a2cd1aa5e556d65b6eb16e166b",
+    "dimensions": [185, 16]
+  },
+  {
+    "name": "gaoguangzhezhao.png",
+    "gamePath": "data/uires/images/game/gaoguangzhezhao.png",
+    "id": 154998,
+    "sha256": "357d26e3b9e5c5f940f7100b30a104d5841a9a0c2c2398350dea1f826be0c935",
+    "dimensions": [183, 10]
+  },
+  {
+    "name": "shijiantiao.png",
+    "gamePath": "data/uires/images/game/shijiantiao.png",
+    "id": 68901,
+    "sha256": "c2424e67793453ed833bb6dfd41e5c7c08fe887e9edcf9970ffd7364204be08f",
+    "dimensions": [993, 4]
+  },
+  {
+    "name": "blue.png",
+    "gamePath": "data/uires/images/game/blue.png",
+    "id": 113019,
+    "sha256": "7219dfda4a2db147f05792d4192a17f9b28f2d24860c5e3c8fb33d35eb1d42d2",
+    "dimensions": [5, 85]
+  }
+]

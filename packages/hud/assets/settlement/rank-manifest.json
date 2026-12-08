@@ -1,0 +1,134 @@
+[
+  {
+    "source": "settlement/e.png",
+    "svg": "assets/settlement/e.svg",
+    "size": [172, 97],
+    "method": "native color/alpha run paths",
+    "source_sha256": "79ad2677ebd1b70d935dcea389252a96667241363b0333c7b2b37e1aca3f0eb7",
+    "bytes": 2210,
+    "metrics": {
+      "#182232": {
+        "mae": 0.0022776312634859744,
+        "max": 1
+      },
+      "#ffffff": {
+        "mae": 0.0,
+        "max": 0
+      },
+      "#000000": {
+        "mae": 0.0,
+        "max": 0
+      }
+    }
+  },
+  {
+    "source": "settlement/d.png",
+    "svg": "assets/settlement/d.svg",
+    "size": [172, 97],
+    "method": "native color/alpha run paths",
+    "source_sha256": "9ab6b82684e179cba665597b00c908057e5ac061dacab30286e0048f27763b68",
+    "bytes": 5303,
+    "metrics": {
+      "#182232": {
+        "mae": 0.0019779429393430832,
+        "max": 1
+      },
+      "#ffffff": {
+        "mae": 0.0,
+        "max": 0
+      },
+      "#000000": {
+        "mae": 0.0,
+        "max": 0
+      }
+    }
+  },
+  {
+    "source": "settlement/c.png",
+    "svg": "assets/settlement/c.svg",
+    "size": [172, 97],
+    "method": "native color/alpha run paths",
+    "source_sha256": "b177111b12cbb25d3bdf308f8a47e974e68e9d7efe9e60659569ba09ef115995",
+    "bytes": 7996,
+    "metrics": {
+      "#182232": {
+        "mae": 0.0008790857508191481,
+        "max": 1
+      },
+      "#ffffff": {
+        "mae": 0.0,
+        "max": 0
+      },
+      "#000000": {
+        "mae": 0.0,
+        "max": 0
+      }
+    }
+  },
+  {
+    "source": "settlement/b.png",
+    "svg": "assets/settlement/b.svg",
+    "size": [172, 97],
+    "method": "native color/alpha run paths",
+    "source_sha256": "7a616f8e53548d0a5568b47731f67eb9ebf8ac1cda3eedd95fd77d2b535dd20f",
+    "bytes": 5375,
+    "metrics": {
+      "#182232": {
+        "mae": 0.0022976104850955005,
+        "max": 1
+      },
+      "#ffffff": {
+        "mae": 0.0,
+        "max": 0
+      },
+      "#000000": {
+        "mae": 0.0,
+        "max": 0
+      }
+    }
+  },
+  {
+    "source": "settlement/a.png",
+    "svg": "assets/settlement/a.svg",
+    "size": [172, 97],
+    "method": "native color/alpha run paths",
+    "source_sha256": "95291f68f088684143f98345d1640b53ed9e740f9b6f385c21016a6653d75df4",
+    "bytes": 6819,
+    "metrics": {
+      "#182232": {
+        "mae": 0.001698233836809718,
+        "max": 1
+      },
+      "#ffffff": {
+        "mae": 0.0,
+        "max": 0
+      },
+      "#000000": {
+        "mae": 0.0,
+        "max": 0
+      }
+    }
+  },
+  {
+    "source": "settlement/s.png",
+    "svg": "assets/settlement/s.svg",
+    "size": [172, 97],
+    "method": "native color/alpha run paths",
+    "source_sha256": "e59380c28c9d878acc9788ce7a2ad77b1cfbf4a98d32bad50776cc7081c4f8f5",
+    "bytes": 8771,
+    "metrics": {
+      "#182232": {
+        "mae": 0.002976904019819388,
+        "max": 1
+      },
+      "#ffffff": {
+        "mae": 0.0,
+        "max": 0
+      },
+      "#000000": {
+        "mae": 0.0,
+        "max": 0
+      }
+    }
+  }
+]

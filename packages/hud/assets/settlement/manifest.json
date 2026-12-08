@@ -1,0 +1,30 @@
+[
+  {
+    "name": "jiesuanmianban.png",
+    "source": "organized-full-assets/indexs/resolved/data/uires/images/game/square/jiesuanmianban.png",
+    "width": 1001,
+    "height": 188,
+    "sha256": "63b56c2c86ed40ad33fb6b936615d54e7423ccf1df183be201810eadda6736b9"
+  },
+  {
+    "name": "pkmianban.png",
+    "source": "organized-full-assets/indexs/resolved/data/uires/images/game/square/pkmianban.png",
+    "width": 1001,
+    "height": 376,
+    "sha256": "73c81e8605a60a72b2eb59dad3817ef3c25ff668b48823a69b80e6228fbd3b79"
+  },
+  {
+    "name": "jiesuantv.png",
+    "source": "organized-full-assets/indexs/resolved/data/uires/images/game/square/jiesuantv.png",
+    "width": 340,
+    "height": 124,
+    "sha256": "7cfd1e8d7f0b1664534fb2ea599174021e7b1f5c75235df56e4b3df210c3d834"
+  },
+  {
+    "name": "jiesuanshuzitv.png",
+    "source": "organized-full-assets/indexs/resolved/data/uires/images/game/square/jiesuanshuzitv.png",
+    "width": 504,
+    "height": 55,
+    "sha256": "33b76cbe8e24d22f498bf467ea1fe5bfe8bc347fd68ea750731ab46f744db8ae"
+  }
+]

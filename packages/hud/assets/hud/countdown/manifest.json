@@ -1,0 +1,20 @@
+[
+  {
+    "file": "make.png",
+    "source": "Data/UIRes/Images/Game/make.png",
+    "size": [31, 34],
+    "sha256": "f53ce3c0380e6d80826b229c355a9ff98d5587b76084db11e4542cfc28c9fc3c"
+  },
+  {
+    "file": "deng1.png",
+    "source": "Data/UIRes/Images/Game/deng1.png",
+    "size": [30, 30],
+    "sha256": "602c29c18347a1c59198c1e666f79edc3ac9238f2e32766c022655c6b166023d"
+  },
+  {
+    "file": "deng2.png",
+    "source": "Data/UIRes/Images/Game/deng2.png",
+    "size": [30, 30],
+    "sha256": "b18fe42836cc5ba0a3ecdac1dc306c1bf768ce4d27a4282c627887d0e96cacd8"
+  }
+]

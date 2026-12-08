@@ -1,0 +1,122 @@
+[
+  {
+    "name": "note.png",
+    "gamePath": "data/uires/images/game/note.png",
+    "id": 26361,
+    "pack": 4,
+    "offset": 15451320,
+    "size": 325,
+    "key": "31d1bd5d3f3195b04563d4d6a0a33a4a",
+    "sha256": "936b80d60cd94a913b3e1b51631f386e9fa5e929c0e9cedb05796c8e18c10568",
+    "dimensions": [32, 8],
+    "status": "exported"
+  },
+  {
+    "name": "notelan.png",
+    "gamePath": "data/uires/images/game/notelan.png",
+    "id": 4539,
+    "pack": 4,
+    "offset": 15454672,
+    "size": 3028,
+    "key": "cf8d28fb6ab6853a94933f0b4f2278e4",
+    "sha256": "e7567481a7a7472b830d3282a8ffeccb6e141ac93be6c54a9c8dada1d3ea6082",
+    "dimensions": [32, 8],
+    "status": "exported"
+  },
+  {
+    "name": "notehong.png",
+    "gamePath": "data/uires/images/game/notehong.png",
+    "id": 50525,
+    "pack": 4,
+    "offset": 15451645,
+    "size": 3027,
+    "key": "4889a2f11c57abb380ed6a096196fd55",
+    "sha256": "7de1cb083a528531d4eda1e6ed9fff379cd263fe38e8e5b0834508b3a0e3e35c",
+    "dimensions": [32, 8],
+    "status": "exported"
+  },
+  {
+    "name": "notezi.png",
+    "gamePath": "data/uires/images/game/notezi.png",
+    "id": 154820,
+    "pack": 4,
+    "offset": 15457700,
+    "size": 2884,
+    "key": "aff2abca527fce730ac06444fb210fa8",
+    "sha256": "6b085a735b6451c4dca84707335f72c46f22b29b69b25791a293fc971236cd1c",
+    "dimensions": [32, 8],
+    "status": "exported"
+  },
+  {
+    "name": "whitebang.png",
+    "gamePath": "data/uires/images/game/whitebang.png",
+    "id": 71151,
+    "pack": 4,
+    "offset": 15748159,
+    "size": 523,
+    "key": "c490ef1925e5f63ff30d2172762f0365",
+    "sha256": "24cce02bcfe95d90772815a2b55b8913372bd678011f4b5f998fe14e99409f20",
+    "dimensions": [8, 80],
+    "status": "exported"
+  },
+  {
+    "name": "redbang.png",
+    "gamePath": "data/uires/images/game/redbang.png",
+    "id": 111044,
+    "pack": 4,
+    "offset": 15521785,
+    "size": 757,
+    "key": "82c3fa4ed4f385273403acdd31a46692",
+    "sha256": "04f2331d50f6416fdf84944ca8748a1882402320f6050e754460655f613a4b77",
+    "dimensions": [8, 80],
+    "status": "exported"
+  },
+  {
+    "name": "yellowbang.png",
+    "gamePath": "data/uires/images/game/yellowbang.png",
+    "id": 103223,
+    "pack": 4,
+    "offset": 15821686,
+    "size": 722,
+    "key": "aa623e2ddc9334b4b8bcc41454d2c09c",
+    "sha256": "21775aef1c23ceb94da6838d361a2a3d154523b1acae127f8219dfb6a3c94023",
+    "dimensions": [8, 80],
+    "status": "exported"
+  },
+  {
+    "name": "greenbang.png",
+    "gamePath": "data/uires/images/game/greenbang.png",
+    "id": 13734,
+    "pack": 4,
+    "offset": 15134794,
+    "size": 675,
+    "key": "3849880eb0bbe89b9f45085d6a93b016",
+    "sha256": "a19883e4a30a9324481ef7cfbba479aee73b9822eb095913bcf933cc3a6d015a",
+    "dimensions": [8, 80],
+    "status": "exported"
+  },
+  {
+    "name": "bluebang.png",
+    "gamePath": "data/uires/images/game/bluebang.png",
+    "id": 9136,
+    "pack": 4,
+    "offset": 14961752,
+    "size": 694,
+    "key": "82c2f72d48d0f88676edbf903c98e01b",
+    "sha256": "5a8ce230748e91111d86422d829e142b4bdbe2251f1ef3e6bbb82c53a94e7448",
+    "dimensions": [8, 80],
+    "status": "exported"
+  },
+  {
+    "name": "particle.png",
+    "gamePath": "data/uires/images/game/particle.png",
+    "id": 87407,
+    "pack": 4,
+    "offset": 15471091,
+    "size": 45146,
+    "key": "fefce37021f2865315b3f9525aaa4138",
+    "sha256": "36cdc4cb5186ecbcfdfff243f26f28f8992ddccf9964eae9d9b87b14db7ff48b",
+    "dimensions": [256, 256],
+    "status": "exported"
+  }
+]

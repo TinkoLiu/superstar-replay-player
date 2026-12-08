@@ -1,0 +1,18 @@
+{
+  "name": "@srp/hud",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@srp/core": "workspace:*"
+  },
+  "devDependencies": {
+    "pixi.js": "8.23.0"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.23.0"
+  }
+}

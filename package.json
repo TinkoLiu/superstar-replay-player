@@ -1,0 +1,24 @@
+{
+  "name": "srp-player",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node apps/player/node_modules/vite/bin/vite.js apps/player --config apps/player/vite.config.ts",
+    "build": "node apps/player/node_modules/vue-tsc/bin/vue-tsc.js -b apps/player/tsconfig.json && node apps/player/node_modules/vite/bin/vite.js build apps/player --config apps/player/vite.config.ts",
+    "typecheck": "vue-tsc --noEmit && node apps/player/node_modules/vue-tsc/bin/vue-tsc.js -b apps/player/tsconfig.json",
+    "lint": "oxlint packages tests",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "typescript": "~5.9.3",
+    "vite": "8.4.1",
+    "vitest": "^5.1.2",
+    "vue-tsc": "3.4.0"
+  },
+  "packageManager": "pnpm@12.3.4"
+}
