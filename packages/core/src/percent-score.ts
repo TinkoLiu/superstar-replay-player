@@ -27,7 +27,9 @@ function peakRatio(rows: ReplayRecord[], start: number, index: number) {
 }
 
 export class PercentScore {
-  static count(note: Interval, time = Infinity) {
+  static count(note: Interval & { rap?: boolean }, time = Infinity) {
+    // 0x4A8B60: Rap counts onset targets on a 256-sample grid, not sustained pitch windows.
+    if (note.rap) return Math.ceil((note.start * 22050) / 256) * 256 <= time * 22050 ? 1 : 0;
     const first = Math.floor(Math.trunc(note.start * 22050 + 511) / 512) * 512;
     const end = Math.min(
       Math.trunc(note.end * 22050),
@@ -47,8 +49,6 @@ export class PercentScore {
     const p = Chart.prepare(score),
       rows = stream.records,
       missing = stream.missing ?? [];
-    // Ordinary pitched-note denominator only; rap uses a different native rule.
-    if ((score.events ?? []).some((e) => /<rap>/i.test(e.text ?? ""))) return null;
     const phrases = p.lines.map((line, i) => {
       const notes = p.notes.filter((n) => line.includes(p.tokens[n.group])),
         { start, end } = p.countdowns[i];

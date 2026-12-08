@@ -72,7 +72,13 @@ export class Player {
       time = this.time;
     if (this.stream?.missing.some((g) => time >= g.start && time < g.end)) return null;
     const row = rows[before(rows, time, "time")];
-    return row ? { ...row, target: Chart.targetAt(this.score, time) } : null;
+    return row
+      ? {
+          ...row,
+          target: Chart.targetAt(this.score, time),
+          rapResults: Chart.rapAt(this.score, this.stream, time),
+        }
+      : null;
   }
   get meterState(): ReplayRecord | null {
     const rows = this.stream?.records ?? [];

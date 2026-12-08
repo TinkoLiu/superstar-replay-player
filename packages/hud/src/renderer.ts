@@ -399,6 +399,36 @@ export class Hud implements PlayerHud {
           piece("chorusMiddle", at, Math.min(tile, end - cap - at));
         piece("chorusRight", end - cap, cap, 87 * (1 - cap / tile));
       }
+    for (const bar of mesh.rapBars)
+      for (const row of partitioned
+        ? bar.role === 3
+          ? [0, 1]
+          : bar.role === 2
+            ? [1]
+            : [0]
+        : [0]) {
+        const initial = partitioned ? (bar.role === 2 ? 6 : bar.role === 3 ? 7 : 5) : 5,
+          color = state?.rapResults?.[bar.group] ?? (bar.x <= 187 ? 0 : initial),
+          key = (
+            [
+              "rapWhite",
+              "rapRed",
+              "rapGreen",
+              "rapBlue",
+              "rapYellow",
+              "rapBlue",
+              "rapRed",
+              "rapYellow",
+            ] as const
+          )[color];
+        this.sprite(
+          key,
+          bar.x,
+          noteY(data.high, row),
+          8 * pitchScale,
+          partitioned ? noteSpan : pitchHeight,
+        ).mask = this.noteMask;
+      }
     for (const group of mesh.drawGroups)
       for (const row of partitioned
         ? group.role === 3

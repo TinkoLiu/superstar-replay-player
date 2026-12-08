@@ -1,15 +1,17 @@
-import type { Note, Replay, ReplayRecord, Score } from "./types.ts";
+import type { Note, Replay, ReplayRecord, Score, Stream } from "./types.ts";
 interface Token {
   time: number;
   track: number;
   text: string;
   endLine: boolean;
   sentenceStart: boolean;
+  rap: boolean;
   role?: number;
 }
 interface PreparedNote extends Note {
   group: number;
   role: number;
+  rap: boolean;
 }
 type NoteGroup = PreparedNote[] & { sentenceTail?: boolean };
 interface Beat {
@@ -56,16 +58,37 @@ function scrollSpeed(data: ChartData, width: number) {
 }
 
 const targetNotes = new WeakMap<Score, PreparedNote[]>();
+const rapCache = new WeakMap<
+  Stream,
+  { score: Score; results: { time: number; group: number; color: number }[] }
+>();
 
 export class Chart {
   static prepare(score: Score | null | undefined) {
+    const rapTracks = new Map<number, number>();
     const tokens: Token[] = (score?.events ?? [])
       .filter(
         (e) =>
           e.kind === 5 &&
           (e.text.replace(/<[^>]*>/g, "").trim() ||
             /[\r\n]/.test(e.text) ||
-            /<sentence(?:@[^>]*)?>/i.test(e.text)),
+            /<sentence(?:@[^>]*)?>|<\/?rap>/i.test(e.text)),
+      )
+      .sort((a, b) => a.time - b.time)
+      .map((e) => {
+        // 0x6C22B0: </rap> closes after this sentence, not before its tagged word.
+        let rap = rapTracks.get(e.track) ?? 0;
+        if (/<sentence(?:@[^>]*)?>/i.test(e.text) && rap === 2) rap = 0;
+        if (/<rap>/i.test(e.text)) rap = 1;
+        if (/<\/rap>/i.test(e.text)) rap = 2;
+        rapTracks.set(e.track, rap);
+        return { ...e, rap: rap > 0 };
+      })
+      .filter(
+        (e) =>
+          e.text.replace(/<[^>]*>/g, "").trim() ||
+          /[\r\n]/.test(e.text) ||
+          /<sentence(?:@[^>]*)?>/i.test(e.text),
       )
       .map((e) => ({
         time: e.time,
@@ -76,8 +99,8 @@ export class Chart {
           .replace(/<[^>]*>/g, ""),
         endLine: /[\r\n]/.test(e.text),
         sentenceStart: /<sentence(?:@[^>]*)?>/i.test(e.text),
-      }))
-      .sort((a, b) => a.time - b.time);
+        rap: e.rap,
+      }));
     const lines: Token[][] = [];
     let line: Token[] = [];
     for (const t of tokens) {
@@ -97,7 +120,12 @@ export class Chart {
       let token = -1;
       for (let i = 0; i < tokens.length && tokens[i].time <= n.start + 1e-6; i++)
         if (tokens[i].track === n.track && tokens[i].text.trim()) token = i;
-      return { ...n, group: token, role: tokens[token]?.role ?? 0 };
+      return {
+        ...n,
+        group: token,
+        role: tokens[token]?.role ?? 0,
+        rap: tokens[token]?.rap ?? false,
+      };
     });
     let low = notes.length ? Math.min(...notes.map((n) => n.pitch)) : 60,
       high = notes.length ? Math.max(...notes.map((n) => n.pitch)) : 84;
@@ -304,13 +332,18 @@ export class Chart {
       segments: Segment[] = [],
       stars: Star[] = [],
       tails: Tail[] = [],
-      drawGroups: { role: number; star: Star; segments: Segment[]; tail: Tail | null }[] = [];
+      drawGroups: { role: number; star: Star; segments: Segment[]; tail: Tail | null }[] = [],
+      rapBars: { group: number; role: number; x: number }[] = [];
     for (const group of data.groups) {
       if (
         x(group.at(-1)!.end) < (-43.75 * width) / 1024 ||
         x(group[0].start) > width + (43.75 * width) / 1024
       )
         continue;
+      if (group[0].rap) {
+        rapBars.push({ group: group[0].group, role: group[0].role, x: x(group[0].start) });
+        continue;
+      }
       const firstSegment = segments.length;
       const caps = group.map(() => cap); // 0x6A0290 keeps fixed caps even when the middle runs backwards.
       stars.push({ x: x(group[0].start), pitch: group[0].pitch });
@@ -355,7 +388,7 @@ export class Chart {
         tail: group.sentenceTail ? tails.at(-1)! : null,
       });
     }
-    return { anchor, height, segments, stars, tails, drawGroups };
+    return { anchor, height, segments, stars, tails, drawGroups, rapBars };
   }
 
   // User-selected virtual full viewport; the cropped canvas height never determines sy.
@@ -457,10 +490,50 @@ export class Chart {
     });
   }
 
+  static rapAt(score: Score | null | undefined, stream: Stream | undefined, time: number) {
+    if (!score || !stream) return {} as Record<number, number>;
+    let saved = rapCache.get(stream);
+    if (saved?.score !== score) {
+      const data = Chart.prepare(score),
+        words = data.tokens.filter((t) => t.text.trim()),
+        results: { time: number; group: number; color: number }[] = [];
+      let previous = 65535;
+      for (const row of stream.records) {
+        const value = row.changes.findLast((c) => c.field === 31)?.value;
+        if (typeof value !== "number" || value === previous) continue;
+        previous = value;
+        // 0x689B00 selects the next sentence as soon as the previous tail ends.
+        const phrase = data.countdowns.findIndex((p) => row.time <= p.end),
+          first =
+            phrase < 0
+              ? words.length
+              : words.indexOf(data.lines[phrase].find((t) => t.text.trim())!),
+          count = value & 255,
+          bits = value >>> 8;
+        if (count === 255 && bits === 255) continue;
+        const start = first + (count === 255 ? -4 : count - 3);
+        for (let i = 0; i < 4; i++) {
+          const result = (bits >>> (2 * (3 - i))) & 3,
+            group = data.tokens.indexOf(words[start + i]);
+          if (result !== 3 && data.tokens[group]?.rap)
+            results.push({ time: row.time, group, color: [2, 4, 1][result] });
+        }
+      }
+      saved = { score, results };
+      rapCache.set(stream, saved);
+    }
+    const colors: Record<number, number> = {};
+    for (const r of saved.results) {
+      if (r.time > time) break;
+      colors[r.group] = r.color;
+    }
+    return colors;
+  }
+
   static targetAt(score: Score | null | undefined, time: number) {
     if (!score) return 0;
     if (!targetNotes.has(score)) targetNotes.set(score, Chart.prepare(score).notes);
-    const active = targetNotes.get(score)!.filter((n) => n.start < time && time < n.end);
+    const active = targetNotes.get(score)!.filter((n) => !n.rap && n.start < time && time < n.end);
     return active.length && active.every((n) => n.pitch === active[0].pitch) ? active[0].pitch : 0;
   }
 
