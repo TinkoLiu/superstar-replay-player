@@ -4,7 +4,7 @@
 
 ## 项目结构
 
-- `apps/player`：游戏风格播放器，目前保留 Vue + TypeScript + Vite 模板，播放界面尚未接入。
+- [`apps/player`](apps/player/README.md)：游戏风格桌面端播放器，纯 PixiJS v8 + TypeScript + 客户端原版 UI 贴图，已接入 `@srp/core` 与 `@srp/hud`。
 - [`packages/core`](packages/core/README.md)：录像解析、谱面计算、音频播放与 WAV 导出，不依赖 Vue 或 Pixi。
 - [`packages/hud`](packages/hud/README.md)：基于 Pixi 的演唱 HUD 与结算渲染。
 - `tests`：共享包的合成数据回归测试。
