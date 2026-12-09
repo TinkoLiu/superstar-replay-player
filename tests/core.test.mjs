@@ -118,6 +118,46 @@ test("pause invalidates an in-flight resume", async () => {
   assert.equal(p.playing, false);
   assert.equal(context.sources.length, 0);
 });
+test("pause suspends running context, warmup resumes suspended context, and concurrent seek keeps playing", async () => {
+  const { p, context } = transport();
+  context.state = "suspended";
+  let resumeCalls = 0;
+  let suspendCalls = 0;
+  const resolvers = [];
+  context.resume = () => {
+    resumeCalls++;
+    return new Promise((resolve) => {
+      resolvers.push(() => {
+        context.state = "running";
+        resolve();
+      });
+    });
+  };
+  context.suspend = async () => {
+    suspendCalls++;
+    context.state = "suspended";
+  };
+
+  p.warmup();
+  assert.equal(resumeCalls, 1);
+  resolvers.shift()();
+  await Promise.resolve();
+
+  await p.play();
+  assert.equal(p.playing, true);
+  assert.equal(resumeCalls, 1);
+  p.pause();
+  assert.equal(suspendCalls, 1);
+  assert.equal(context.state, "suspended");
+
+  const firstPlay = p.play();
+  const secondSeek = p.seek(6);
+  assert.equal(suspendCalls, 1);
+  while (resolvers.length) resolvers.shift()();
+  await Promise.all([firstPlay, secondSeek]);
+  assert.equal(p.playing, true);
+  assert.equal(p.time, 6);
+});
 test("WAV export clamps samples and writes interleaved PCM header", () => {
   const buffer = {
     numberOfChannels: 1,

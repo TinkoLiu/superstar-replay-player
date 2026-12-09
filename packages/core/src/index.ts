@@ -37,6 +37,7 @@ export class Player {
   private cancelLoad: (() => void) | null = null;
   private generation = 0;
   private transportGeneration = 0;
+  private pendingPlay = false;
   private offset = 0;
   private startedAt = 0;
   get time() {
@@ -73,8 +74,9 @@ export class Player {
     const rows = this.stream?.records ?? [];
     return rows[before(rows, this.time, "time")] ?? null;
   }
-  pause() {
+  private stopPlayback() {
     this.transportGeneration++;
+    this.pendingPlay = false;
     this.offset = this.time;
     this.playing = false;
     for (const source of this.sources) {
@@ -83,11 +85,22 @@ export class Player {
     }
     this.sources = [];
   }
+  pause() {
+    this.stopPlayback();
+    if (this.context?.state === "running") void this.context.suspend?.().catch(() => {});
+  }
+  warmup() {
+    if (this.replay && !this.playing && this.context?.state === "suspended") {
+      void this.context.resume?.().catch(() => {});
+    }
+  }
   async play() {
     if (!this.replay || !this.buffers.length || !this.context || this.playing) return;
     const id = ++this.transportGeneration;
-    await this.context.resume();
+    this.pendingPlay = true;
+    if (this.context.state !== "running") await this.context.resume();
     if (id !== this.transportGeneration || !this.replay) return;
+    this.pendingPlay = false;
     if (this.offset >= this.duration) this.offset = 0;
     this.startedAt = this.context.currentTime + 0.04;
     const offset = this.offset / this.clockScale;
@@ -117,8 +130,9 @@ export class Player {
   }
   async seek(time: number) {
     if (!Number.isFinite(time)) throw new Error("无效播放时间");
-    const resume = this.playing;
-    this.pause();
+    const resume = this.playing || this.pendingPlay;
+    if (resume) this.stopPlayback();
+    else this.pause();
     this.offset = Math.max(0, Math.min(this.duration, time));
     if (resume) await this.play();
   }
@@ -157,13 +171,7 @@ export class Player {
       if (id !== this.generation) throw new DOMException("加载已取消", "AbortError");
     };
     if (file.size > 64 * 1024 * 1024) throw new Error("单文件限制 64 MiB。");
-    if (!this.context) {
-      try {
-        this.context = new AudioContext({ sampleRate: 22050 });
-      } catch {
-        this.context = new AudioContext();
-      }
-    }
+    if (!this.context) this.context = new AudioContext();
     progress(`读取 ${file.name}…`);
     const raw = await file.arrayBuffer();
     stale();
