@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node apps/player/node_modules/vite/bin/vite.js apps/player --config apps/player/vite.config.ts",
-    "build": "node apps/player/node_modules/vue-tsc/bin/vue-tsc.js -b apps/player/tsconfig.json && node apps/player/node_modules/vite/bin/vite.js build apps/player --config apps/player/vite.config.ts",
-    "typecheck": "vue-tsc --noEmit && node apps/player/node_modules/vue-tsc/bin/vue-tsc.js -b apps/player/tsconfig.json",
+    "dev": "vite apps/player --config apps/player/vite.config.ts",
+    "build": "vue-tsc -b apps/player/tsconfig.json && vite build apps/player --config apps/player/vite.config.ts",
+    "typecheck": "vue-tsc --noEmit && vue-tsc -b apps/player/tsconfig.json",
     "lint": "oxlint packages tests",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",

@@ -254,8 +254,10 @@ export class Chart {
     for (const e of (score?.events ?? [])
       .filter((e) => e.kind === 81 || e.kind === 88)
       .sort((a, b) => a.time - b.time)) {
-      if (e.kind === 81) tempo = e.data[0] * 65536 + e.data[1] * 256 + e.data[2];
-      else {
+      if (e.kind === 81) {
+        const next = e.data[0] * 65536 + e.data[1] * 256 + e.data[2];
+        if (next > 0) tempo = next;
+      } else {
         numerator = e.data[0];
         denominator = 2 ** e.data[1];
       }
@@ -303,6 +305,10 @@ export class Chart {
     return step(state, Math.max(0, time));
   }
 
+  static scrollSpeed(data: ChartData, width: number) {
+    return scrollSpeed(data, width);
+  }
+
   static layout(data: ChartData, time: number, width: number) {
     const anchor = width * 0.19125,
       speed = scrollSpeed(data, width);
@@ -324,7 +330,8 @@ export class Chart {
   }
 
   static geometry(data: ChartData, time: number, width: number) {
-    const { anchor, speed } = Chart.layout(data, time, width),
+    const anchor = width * 0.19125,
+      speed = scrollSpeed(data, width),
       { sx, sy } = Chart.viewport(width),
       height = 9 * sy,
       cap = 9 * sx;

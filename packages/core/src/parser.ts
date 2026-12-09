@@ -780,7 +780,9 @@ export class SRP {
           blocks: [],
         }),
       );
-      let missingBytes = 0;
+      let missingBytes = 0,
+        repairedFrames = 0,
+        repairedDropped = 0;
       for (let f = 0; f < count; f++) {
         if (!totals[f]) continue;
         for (let c = 0; c < 3; c++) {
@@ -790,9 +792,8 @@ export class SRP {
             const repaired = SRP.repairLegacyPacket(r, lengths[c][f]);
             raw = repaired.raw;
             missingBytes += repaired.missing;
-            warnings.push(
-              `旧版第二路第 ${f} 帧按客户端规则修复，舍弃 ${repaired.dropped} 条损坏记录。`,
-            );
+            repairedFrames++;
+            repairedDropped += repaired.dropped;
           } else raw = r.take(lengths[c][f]);
           if (!raw.length) continue;
           if (!c) {
@@ -829,6 +830,10 @@ export class SRP {
         }
         if (f % 200 === 0) progress(`正在解析数据流 ${s + 1}：${f} / ${count} 帧`);
       }
+      if (repairedFrames)
+        warnings.push(
+          `旧版第二路共 ${repairedFrames} 帧按客户端规则修复，舍弃 ${repairedDropped} 条损坏记录。`,
+        );
       check(r.pos - start === streamSizes[s] - missingBytes, "回放数据流长度不匹配");
       downloads.push({ name: `stream-${s}.bin`, bytes: bytes.subarray(start, r.pos) });
       const records = packets.flatMap((p) => p.records).sort((a, b) => a.time - b.time);

@@ -1,21 +1,10 @@
 import { SRP } from "./parser.ts";
 import { Chart } from "./chart.ts";
-import { PercentScore } from "./percent-score.ts";
+import { before, PercentScore } from "./percent-score.ts";
 import { SongCategories } from "./song-categories.ts";
-export { SRP, Chart, PercentScore };
+export { before, SRP, Chart, PercentScore };
 import type { ParserMessage, Replay, ReplayRecord, Score } from "./types.ts";
 export type * from "./types.ts";
-
-export function before<T>(items: T[], time: number, key: keyof T): number {
-  let lo = 0,
-    hi = items.length;
-  while (lo < hi) {
-    const m = (lo + hi) >>> 1;
-    if (Number(items[m][key]) <= time) lo = m + 1;
-    else hi = m;
-  }
-  return lo - 1;
-}
 
 export function completedPhraseTotals(
   rows: Replay["streams"][number]["records"],
@@ -102,12 +91,22 @@ export class Player {
     if (this.offset >= this.duration) this.offset = 0;
     this.startedAt = this.context.currentTime + 0.04;
     const offset = this.offset / this.clockScale;
+    let remaining = 0;
     this.replay.audio.forEach((lane, i) => {
       const buffer = this.buffers[i];
       if (lane.stream !== this.selected || offset >= lane.start + buffer.duration) return;
       const source = this.context!.createBufferSource();
       source.buffer = buffer;
       source.connect(this.gains[i]);
+      remaining++;
+      source.onended = () => {
+        if (id !== this.transportGeneration || --remaining > 0) return;
+        if (this.time >= this.duration - 0.05) {
+          this.offset = this.duration;
+          this.playing = false;
+          this.sources = [];
+        }
+      };
       source.start(
         this.startedAt + Math.max(0, lane.start - offset),
         Math.max(0, offset - lane.start),
@@ -158,7 +157,13 @@ export class Player {
       if (id !== this.generation) throw new DOMException("加载已取消", "AbortError");
     };
     if (file.size > 64 * 1024 * 1024) throw new Error("单文件限制 64 MiB。");
-    this.context ??= new AudioContext({ sampleRate: 22050 });
+    if (!this.context) {
+      try {
+        this.context = new AudioContext({ sampleRate: 22050 });
+      } catch {
+        this.context = new AudioContext();
+      }
+    }
     progress(`读取 ${file.name}…`);
     const raw = await file.arrayBuffer();
     stale();
@@ -202,10 +207,15 @@ export class Player {
       )
         throw new Error(`${lane.name} 解码长度或声道数不匹配，停止同步播放。`);
       if (lane.gaps || lane.shortBlocks) {
-        if (this.context.sampleRate !== 22050)
-          throw new Error("时间轴补齐需要 22,050 Hz AudioContext。");
+        let pcmSource = buffer;
+        if (this.context.sampleRate !== 22050) {
+          pcmSource = await new OfflineAudioContext(lane.channels, 1, 22050).decodeAudioData(
+            lane.ogg.slice().buffer,
+          );
+          stale();
+        }
         const channels = SRP.alignPCM(
-          Array.from({ length: lane.channels }, (_, c) => buffer.getChannelData(c)),
+          Array.from({ length: lane.channels }, (_, c) => pcmSource.getChannelData(c)),
           lane,
         );
         buffer = this.context.createBuffer(lane.channels, lane.timelineSamples, 22050);
@@ -226,7 +236,7 @@ export class Player {
       g.connect(this.context!.destination);
       return g;
     });
-    this.select(result.streams[0]?.index ?? 0);
+    if (result.streams.length) this.select(result.streams[0].index);
     return result;
   }
   async dispose() {

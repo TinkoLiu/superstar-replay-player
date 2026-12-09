@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { createServer } from "vite";
+import { Hud, canvasHeightRatio } from "../packages/hud/src/renderer.ts";
 import { SRP } from "../packages/core/src/index.ts";
 
 // Synthetic current-version envelope; survival has no real specimen in the local corpus.
@@ -84,65 +84,55 @@ test("native settlement modes preserve recorded totals and both block-zero judge
 });
 
 // The game-style HUD never acquires the workbench's per-side percentage display.
-test("duet and relay settlement ignore the TV panel selection", async () => {
-  const server = await createServer({
-    configFile: false,
-    server: { middlewareMode: true, hmr: false, ws: false },
-    appType: "custom",
-  });
-  try {
-    const { Hud, canvasHeightRatio } = await server.ssrLoadModule("/packages/hud/src/renderer.ts");
-    assert.equal(
-      canvasHeightRatio({ metadata: { settlement: { kind: "survival" } } }, "tv"),
-      307 / 923,
-    );
-    for (const kind of ["duet", "relay", "survival"]) {
-      const sprites = [],
-        numbers = [];
-      const hud = {
-        width: 1024,
-        height: 576,
-        scene: { scale: { set() {} } },
-        begin() {},
-        end() {},
-        label() {},
-        sprite(key) {
-          sprites.push(key);
-        },
-        number(value, key) {
-          numbers.push(key);
-        },
-      };
-      Hud.prototype.settlement.call(
-        hud,
-        {
-          metadata: {
-            names: ["", "甲", "乙"],
-            settlement: {
-              supported: true,
-              kind,
-              players: [],
-              group: {
-                judgements: [{}, {}],
-                rapport: 80,
-                rank: 0,
-              },
+test("duet and relay settlement ignore the TV panel selection", () => {
+  assert.equal(
+    canvasHeightRatio({ metadata: { settlement: { kind: "survival" } } }, "tv"),
+    307 / 923,
+  );
+  for (const kind of ["duet", "relay", "survival"]) {
+    const sprites = [],
+      numbers = [];
+    const hud = {
+      width: 1024,
+      height: 576,
+      scene: { scale: { set() {} } },
+      begin() {},
+      end() {},
+      label() {},
+      sprite(key) {
+        sprites.push(key);
+      },
+      number(value, key) {
+        numbers.push(key);
+      },
+    };
+    Hud.prototype.settlement.call(
+      hud,
+      {
+        metadata: {
+          names: ["", "甲", "乙"],
+          settlement: {
+            supported: true,
+            kind,
+            players: [],
+            group: {
+              judgements: [{}, {}],
+              rapport: 80,
+              rank: 0,
             },
           },
-          streams: [],
-          scores: [],
         },
-        "tv",
-      );
-      assert.ok(sprites.includes("hezuojiesuan"));
-      assert.ok(!sprites.includes("jiesuantv"));
-      assert.ok(!numbers.includes("tv"));
-      if (kind === "survival") {
-        assert.deepEqual(sprites, ["hezuojiesuan", "complete_sign"]);
-        assert.equal(numbers.filter((key) => key === "groupBasic").length, 5);
-      }
+        streams: [],
+        scores: [],
+      },
+      "tv",
+    );
+    assert.ok(sprites.includes("hezuojiesuan"));
+    assert.ok(!sprites.includes("jiesuantv"));
+    assert.ok(!numbers.includes("tv"));
+    if (kind === "survival") {
+      assert.deepEqual(sprites, ["hezuojiesuan", "complete_sign"]);
+      assert.equal(numbers.filter((key) => key === "groupBasic").length, 5);
     }
-  } finally {
-    await server.close();
   }
 });

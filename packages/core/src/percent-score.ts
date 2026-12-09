@@ -6,12 +6,12 @@ interface PercentData {
   missing: Interval[];
 }
 const cache = new WeakMap<Stream, { score: Score; data: PercentData }>();
-function before(rows: ReplayRecord[], time: number) {
+export function before<T>(items: T[], time: number, key: keyof T): number {
   let lo = 0,
-    hi = rows.length;
+    hi = items.length;
   while (lo < hi) {
     const m = (lo + hi) >>> 1;
-    if (rows[m].time <= time) lo = m + 1;
+    if (Number(items[m][key]) <= time) lo = m + 1;
     else hi = m;
   }
   return lo - 1;
@@ -52,7 +52,7 @@ export class PercentScore {
     const phrases = p.lines.map((line, i) => {
       const notes = p.notes.filter((n) => line.includes(p.tokens[n.group])),
         { start, end } = p.countdowns[i];
-      let index = before(rows, end);
+      let index = before(rows, end, "time");
       while (index >= 0 && rows[index].time >= end) index--;
       const last = rows[index],
         unknown =
@@ -82,7 +82,7 @@ export class PercentScore {
       let ratio = p.ratio,
         elapsed = p.weight;
       if (time < p.end) {
-        const index = before(data.rows, time),
+        const index = before(data.rows, time, "time"),
           row = data.rows[index];
         if (
           !row ||

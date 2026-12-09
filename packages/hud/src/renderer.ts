@@ -48,7 +48,7 @@ export class Hud implements PlayerHud {
   container = new Container();
   scene = new Container();
   textures: Partial<Record<TextureKey, HudTexture>> = {};
-  crops: HudTexture[] = [];
+  crops = new Map<HudTexture["source"], { index: number; pool: HudTexture[] }>();
   glyphs: HudTexture[] = [];
   sprites: Sprite[] = [];
   labels: Text[] = [];
@@ -119,7 +119,7 @@ export class Hud implements PlayerHud {
     this.resolution = resolution;
     this.width = width;
     this.height = height;
-    this.container.scale.set(width / 1024);
+    this.container.scale.set(width > 0 ? width / 1024 : 0);
   }
   reset() {
     this.lastTime = null;
@@ -131,11 +131,12 @@ export class Hud implements PlayerHud {
     const sprite =
       this.sprites[this.spriteIndex] ?? (this.sprites[this.spriteIndex] = new Sprite());
     if (crop) {
-      let texture = this.crops[this.spriteIndex];
       const source = this.textures[key]!.source;
-      if (!texture || texture.source !== source) {
-        texture?.destroy(false);
-        texture = this.crops[this.spriteIndex] = new Texture({
+      let entry = this.crops.get(source);
+      if (!entry) this.crops.set(source, (entry = { index: 0, pool: [] }));
+      let texture = entry.pool[entry.index];
+      if (!texture) {
+        texture = entry.pool[entry.index] = new Texture({
           source,
           dynamic: true,
           frame: new Rectangle(...crop),
@@ -144,6 +145,7 @@ export class Hud implements PlayerHud {
         texture.frame.copyFrom(new Rectangle(...crop));
         texture.update();
       }
+      entry.index++;
       sprite.texture = texture;
     } else sprite.texture = this.textures[key]!;
     this.spriteIndex++;
@@ -210,6 +212,7 @@ export class Hud implements PlayerHud {
   begin(height: number) {
     this.spriteIndex = 0;
     this.labelIndex = 0;
+    for (const entry of this.crops.values()) entry.index = 0;
     this.scene.position.set(0, 0);
     this.scene.scale.set(1);
     this.clip.clear().rect(0, 0, 1024, height).fill(0xffffff);
@@ -241,6 +244,7 @@ export class Hud implements PlayerHud {
     playing = false,
     panel = "normal",
   }: HudFrame) {
+    if (this.width <= 0 || this.height <= 0) return;
     if (score !== this.score) {
       this.score = score;
       this.data = Chart.prepare(score);
@@ -370,13 +374,11 @@ export class Hud implements PlayerHud {
           (((p - data.low) / (data.high - data.low)) * pitchHeight) / 2 -
           (row === 0 ? pitchHeight / 2 : 0)
         : noteY(p, 0);
-    const layout = Chart.layout(data, time, 1024),
-      mesh = Chart.geometry(data, time, 1024),
+    const mesh = Chart.geometry(data, time, 1024),
+      speed = Chart.scrollSpeed(data, 1024),
       pitchScale = partitioned ? 0.5 : 1;
     const pixelsPerUnit = (this.width / 1024) * (this.resolution ?? 1);
-    const noteBottom = partitioned
-      ? Math.max(204, noteY(data.low, 1) + (mesh.height * pitchScale) / 2)
-      : 204;
+    const noteBottom = Math.max(204, noteY(data.low, 1) + (mesh.height * pitchScale) / 2);
     this.noteMask
       .clear()
       .rect(0, 119, 1024, noteBottom - 119)
@@ -385,8 +387,8 @@ export class Hud implements PlayerHud {
     this.chorusMask.clear().rect(0, 119, 1024, 85).fill(0xffffff);
     if (partitioned)
       for (const phrase of data.chorus) {
-        const x = layout.anchor + (phrase.start - time) * layout.speed,
-          end = layout.anchor + (phrase.end - time) * layout.speed;
+        const x = mesh.anchor + (phrase.start - time) * speed,
+          end = mesh.anchor + (phrase.end - time) * speed;
         if (end <= 0 || x >= 1024) continue;
         const tile = 85,
           cap = Math.min(tile, (end - x) / 2);
@@ -439,7 +441,7 @@ export class Hud implements PlayerHud {
       }
     // 0x69F1C0 / 0x69EEA0: three fixed textures, a 40 ms triangular alpha pulse.
     const flashAge = Math.min(
-      ...mesh.rapBars.filter((bar) => bar.x <= 187).map((bar) => (187 - bar.x) / layout.speed),
+      ...mesh.rapBars.filter((bar) => bar.x <= 187).map((bar) => (187 - bar.x) / speed),
     );
     if (!this.reducedMotion && flashAge < 0.04) {
       const alpha = 1 - Math.abs(flashAge - 0.02) / 0.02;
@@ -556,7 +558,7 @@ export class Hud implements PlayerHud {
       const pose = this.poses[i]!,
         yy = rowY(data.low + pose.position * (data.high - data.low), i === 1 || role === 2 ? 1 : 0),
         scale = duet ? 0.7 : 1;
-      const cursor = this.sprite("cursor", layout.anchor - 5.12, yy, 51.2 * scale, 17.28 * scale);
+      const cursor = this.sprite("cursor", mesh.anchor - 5.12, yy, 51.2 * scale, 17.28 * scale);
       cursor.anchor.set(1, 0.5);
       const cos = Math.cos(-pose.angle),
         sin = Math.sin(-pose.angle);
@@ -566,7 +568,7 @@ export class Hud implements PlayerHud {
           (sin * (576 / 1024) * 51.2 * scale) / cursor.texture.width,
           (-sin * (1024 / 576) * 17.28 * scale) / cursor.texture.height,
           (cos * 17.28 * scale) / cursor.texture.height,
-          layout.anchor - 5.12,
+          mesh.anchor - 5.12,
           yy,
         ),
       );
@@ -634,7 +636,10 @@ export class Hud implements PlayerHud {
   ) {
     const [file, cw, ch, count] =
         key in atlases ? atlases[key as keyof typeof atlases] : atlases.small,
-      chars = String(value);
+      chars =
+        typeof value === "number" && !Number.isInteger(value)
+          ? String(Number(value.toPrecision(6)))
+          : String(value);
     if (align === "center") {
       x -= (chars.length * cw) / 2;
       y -= ch / 2;
@@ -658,6 +663,7 @@ export class Hud implements PlayerHud {
     }
   }
   settlement(replay: Replay, panel: "normal" | "tv" = "normal", selected = 0) {
+    if (this.width <= 0 || this.height <= 0) return;
     const height = (this.height * 1024) / this.width;
     this.begin(height);
     const data = replay.metadata.settlement,
@@ -733,10 +739,10 @@ export class Hud implements PlayerHud {
   }
   destroy() {
     this.container.destroy({ children: true });
-    for (const texture of this.crops) texture?.destroy(false);
+    for (const { pool } of this.crops.values()) for (const texture of pool) texture.destroy(false);
     for (const texture of this.glyphs) texture.destroy(true);
     this.glyphs = [];
-    this.crops = [];
+    this.crops.clear();
   }
 }
 export { canvasHeightRatio };

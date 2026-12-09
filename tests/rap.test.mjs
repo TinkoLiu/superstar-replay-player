@@ -1,6 +1,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { createServer } from "vite";
+import { Assets, CanvasTextMetrics, Texture, TextureSource } from "pixi.js";
+import { Hud } from "../packages/hud/src/renderer.ts";
 import { Chart } from "../packages/core/src/chart.ts";
 import { PercentScore } from "../packages/core/src/percent-score.ts";
 
@@ -92,20 +93,12 @@ test("Rap state is track-local, including standalone tag events", () => {
 });
 
 test("Rap HUD draws native blue/white/judged bars without pitched stars", async () => {
-  const server = await createServer({
-    configFile: false,
-    server: { middlewareMode: true, hmr: false, ws: false },
-    appType: "custom",
-  });
-  const { Assets, Texture, TextureSource, CanvasTextMetrics } =
-    await import("../packages/hud/node_modules/pixi.js/lib/index.mjs");
   const load = Assets.load,
     measure = CanvasTextMetrics.measureText,
     sources = [];
   CanvasTextMetrics.measureText = () => ({ width: 20 });
   let hud;
   try {
-    const { Hud } = await server.ssrLoadModule("/packages/hud/src/renderer.ts");
     Assets.load = async () => {
       const source = new TextureSource({ width: 1024, height: 576 });
       sources.push(source);
@@ -185,6 +178,5 @@ test("Rap HUD draws native blue/white/judged bars without pitched stars", async 
     CanvasTextMetrics.measureText = measure;
     hud?.destroy();
     sources.forEach((s) => s.destroy());
-    await server.close();
   }
 });
