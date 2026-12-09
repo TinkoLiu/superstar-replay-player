@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite apps/player --config apps/player/vite.config.ts",
-    "build": "vue-tsc -b apps/player/tsconfig.json && vite build apps/player --config apps/player/vite.config.ts",
-    "typecheck": "vue-tsc --noEmit && vue-tsc -b apps/player/tsconfig.json",
+    "build": "tsc -b apps/player/tsconfig.json && vite build apps/player --config apps/player/vite.config.ts",
+    "typecheck": "tsc --noEmit && tsc -b apps/player/tsconfig.json",
     "lint": "oxlint packages tests",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
