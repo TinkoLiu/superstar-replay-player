@@ -1,4 +1,6 @@
-import { SRP_HEADERS } from "./codec-headers.ts";
+import { Reader, check, hex, join, rate, text } from "./binary.ts";
+import { parseMidi } from "./midi.ts";
+import { alignPCM, oggPage, wrapOgg } from "./ogg.ts";
 import type {
   AudioBlock,
   AudioLane,
@@ -6,61 +8,12 @@ import type {
   EventChange,
   EventPacket,
   EventState,
-  MidiEvent,
-  MidiScore,
-  Note,
   Replay,
   ReplayRecord,
   Score,
   Settlement,
   Stream,
 } from "./types.ts";
-// Shared by the worker and the Node self-check; no DOM or network access.
-const rate = 22050,
-  gbk = new TextDecoder("gbk");
-function check(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message);
-}
-const text = (bytes: Bytes) => gbk.decode(bytes).replace(/\0.*$/s, "");
-const hex = (bytes: Bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-class Reader {
-  bytes: Bytes;
-  pos: number;
-  view: DataView<ArrayBuffer>;
-  constructor(bytes: Bytes) {
-    this.bytes = bytes;
-    this.pos = 0;
-    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  }
-  take(n: number) {
-    check(
-      Number.isSafeInteger(n) && n >= 0 && n <= this.bytes.length - this.pos,
-      `数据截断：偏移 ${this.pos}，需要 ${n} 字节`,
-    );
-    const b = this.bytes.subarray(this.pos, this.pos + n);
-    this.pos += n;
-    return b;
-  }
-  u8() {
-    return this.take(1)[0];
-  }
-  u16(be = false) {
-    const p = this.pos;
-    this.take(2);
-    return this.view.getUint16(p, !be);
-  }
-  u32(be = false) {
-    const p = this.pos;
-    this.take(4);
-    return this.view.getUint32(p, !be);
-  }
-  blob() {
-    return this.take(this.u32());
-  }
-  eof() {
-    check(this.pos === this.bytes.length, `未消费的数据：${this.bytes.length - this.pos} 字节`);
-  }
-}
 
 function xorDecode(raw: Bytes, key: number) {
   const b = raw.slice();
@@ -94,39 +47,6 @@ Object.assign(defaults, {
   41: 0x77ffff,
 });
 for (let i = 18; i <= 22; i++) defaults[i] = [0, 0];
-
-const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
-  let crc = i << 24;
-  for (let j = 0; j < 8; j++) crc = (crc << 1) ^ (crc < 0 ? 0x04c11db7 : 0);
-  return crc >>> 0;
-});
-
-function join(parts: Bytes[]) {
-  const result = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let offset = 0;
-  for (const p of parts) {
-    result.set(p, offset);
-    offset += p.length;
-  }
-  return result;
-}
-function wrap(packets: Bytes[], channel: number) {
-  const headers = SRP_HEADERS[channel === 1 ? "mono" : "stereo"].map((s) =>
-    Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
-  );
-  // The recovered client setup uses equal 1024-sample blocks: each overlap emits 512 samples.
-  const all = headers.concat(packets);
-  return join(
-    all.map((p, i) =>
-      SRP.oggPage(
-        p,
-        i,
-        i === 0 ? 2 : i === all.length - 1 ? 4 : 0,
-        i < 3 ? 0 : Math.max(0, i - 3) * 512,
-      ),
-    ),
-  );
-}
 
 function duetSettlement(raw: Bytes) {
   const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength),
@@ -188,158 +108,7 @@ export class SRP {
     return decoded;
   }
 
-  static midi(bytes: Bytes): MidiScore {
-    const r = new Reader(bytes);
-    check(text(r.take(4)) === "MThd" && r.u32(true) === 6, "无效的 MIDI 文件头");
-    const format = r.u16(true),
-      count = r.u16(true),
-      division = r.u16(true);
-    check(format <= 1 && division > 0 && !(division & 0x8000), "暂不支持此 MIDI 时间格式");
-    const tracks: MidiScore["tracks"] = [],
-      events: MidiEvent[] = [];
-    for (let track = 0; track < count; track++) {
-      check(text(r.take(4)) === "MTrk", "缺少 MIDI 轨道头");
-      const t = new Reader(r.take(r.u32(true)));
-      let tick = 0,
-        running = 0;
-      const info = { index: track, name: "未命名", events: 0, notes: 0, lyrics: 0, tempos: 0 };
-      tracks.push(info);
-      const vlq = () => {
-        let v = 0;
-        for (let n = 0; n < 4; n++) {
-          const b = t.u8();
-          v = v * 128 + (b & 127);
-          if (!(b & 128)) return v;
-        }
-        throw new Error("无效 MIDI 变长整数");
-      };
-      while (t.pos < t.bytes.length) {
-        tick += vlq();
-        let status = t.u8();
-        if (status < 128) {
-          t.pos--;
-          check(running !== 0, "MIDI running status 缺失");
-          status = running;
-        } else if (status < 240) running = status;
-        let kind: number | null = null,
-          payload;
-        if (status === 255) {
-          kind = t.u8();
-          payload = t.take(vlq());
-        } else if (status === 240 || status === 247) {
-          running = 0;
-          payload = t.take(vlq());
-        } else {
-          check(status >= 128 && status < 240, "不支持的 MIDI 状态");
-          payload = t.take([12, 13].includes(status >> 4) ? 1 : 2);
-          check(
-            payload.every((b) => b < 128),
-            "无效 MIDI 通道数据",
-          );
-        }
-        const e: MidiEvent = {
-          track,
-          tick,
-          status,
-          kind,
-          data: Array.from(payload),
-          text: kind !== null && kind >= 1 && kind <= 9 ? text(payload) : "",
-          time: 0,
-        };
-        if (kind === 3) info.name = e.text;
-        if (kind === 81) {
-          check(payload.length === 3, "无效 MIDI 速度");
-          info.tempos++;
-        }
-        if (kind === 5) info.lyrics++;
-        events.push(e);
-        info.events++;
-      }
-    }
-    r.eof();
-    let tempo = 500000,
-      lastTick = 0,
-      seconds = 0;
-    for (const e of [...events].sort((a, b) => a.tick - b.tick || a.track - b.track)) {
-      seconds += ((e.tick - lastTick) * tempo) / division / 1e6;
-      lastTick = e.tick;
-      e.time = seconds;
-      if (e.kind === 81) {
-        tempo = e.data[0] * 65536 + e.data[1] * 256 + e.data[2];
-        check(tempo > 0, "无效 MIDI 速度");
-      }
-    }
-    const notes: Note[] = [],
-      lyrics: MidiScore["lyrics"] = [];
-    for (const track of tracks) {
-      const active = new Map<number, MidiEvent>();
-      let line = "",
-        start = 0,
-        tokenCount = 0,
-        previousJoin = false,
-        previousSingleByte = false;
-      for (const e of events.filter((e) => e.track === track.index)) {
-        const type = e.status >> 4,
-          key = (e.status & 15) * 128 + e.data[0];
-        if (e.status < 240 && type === 9 && e.data[1]) {
-          check(!active.has(key), "MIDI 同音重叠暂不支持");
-          active.set(key, e);
-        } else if (e.status < 240 && (type === 8 || type === 9)) {
-          const on = active.get(key);
-          check(on, "MIDI note-off 没有 note-on");
-          notes.push({
-            track: track.index,
-            pitch: on.data[0],
-            velocity: on.data[1],
-            start: on.time,
-            end: e.time,
-          });
-          active.delete(key);
-          track.notes++;
-        }
-        if (e.kind === 5) {
-          // Sentence tags start a new line even when the MIDI has no CR/LF.
-          if (/<sentence(?:@[^>]*)?>/i.test(e.text)) {
-            if (line.trim()) lyrics.push({ time: start, text: line.trim(), track: track.index });
-            line = "";
-            tokenCount = 0;
-          }
-          const clean = e.text
-            .replace(/ +$/, "")
-            .replace(/~$/, "-")
-            .replace(/<[^>]*>/g, "");
-          const token = clean.replace(/[\r\n]/g, "");
-          if (token) {
-            const joinsNext = token.endsWith("-"),
-              word = joinsNext ? token.slice(0, -1) : token;
-            if (!tokenCount) start = e.time;
-            // 0x55B360: join marked syllables; otherwise space only between single-byte edges.
-            if (
-              tokenCount &&
-              !previousJoin &&
-              previousSingleByte &&
-              (!word || word.charCodeAt(0) < 128)
-            )
-              line += " ";
-            line += word;
-            tokenCount++;
-            previousJoin = joinsNext;
-            previousSingleByte = !!word && word.charCodeAt(word.length - 1) < 128;
-          }
-          if (/[\r\n]/.test(clean)) {
-            if (line.trim()) lyrics.push({ time: start, text: line.trim(), track: track.index });
-            line = "";
-            tokenCount = 0;
-          }
-        }
-      }
-      check(!active.size, "MIDI 存在未结束音符");
-      if (line.trim()) lyrics.push({ time: start, text: line.trim(), track: track.index });
-    }
-    notes.sort((a, b) => a.start - b.start);
-    lyrics.sort((a, b) => a.time - b.time);
-    return { format, division, tracks, notes, lyrics, events };
-  }
+  static readonly midi = parseMidi;
 
   static eventPacket(
     bytes: Bytes,
@@ -490,25 +259,7 @@ export class SRP {
     return { raw: raw.subarray(0, pos), missing: count, dropped: count - kept };
   }
 
-  static oggPage(packet: Bytes, index: number, flags: number, granule: number) {
-    const n = Math.floor(packet.length / 255) + 1;
-    check(n <= 255, "Vorbis 包过大");
-    const b = new Uint8Array(27 + n + packet.length),
-      v = new DataView(b.buffer);
-    b.set([79, 103, 103, 83, 0, flags]);
-    v.setUint32(6, granule >>> 0, true);
-    v.setUint32(10, Math.floor(granule / 4294967296), true);
-    v.setUint32(14, 1, true);
-    v.setUint32(18, index, true);
-    b[26] = n;
-    b.fill(255, 27, 27 + n - 1);
-    b[26 + n] = packet.length % 255;
-    b.set(packet, 27 + n);
-    let crc = 0;
-    for (const byte of b) crc = ((crc << 8) ^ crcTable[((crc >>> 24) ^ byte) & 255]) >>> 0;
-    v.setUint32(22, crc, true);
-    return b;
-  }
+  static readonly oggPage = oggPage;
 
   // Client 0x44EA10 / 0x455700: index is the native conversion stage.
   static versions = [
@@ -856,7 +607,7 @@ export class SRP {
           warnings.push(
             `回放 ${s + 1} 音频 ${c + 1}：${lane.gaps} 处缺包、${shortBlocks} 处块内缺失`,
           );
-        const ogg = wrap(lane.packets, c + 1),
+        const ogg = wrapOgg(lane.packets, c + 1),
           name = `audio-${s}-${c}.ogg`;
         downloads.push({ name, bytes: ogg });
         downloads.push({ name: `audio-${s}-${c}.packets`, bytes: join(lane.raw) });
@@ -917,32 +668,5 @@ export class SRP {
     return shared.length === 1 ? shared[0] : null;
   }
 
-  // Match the client's zeroed destination + per-packet placement; retain decoder overlap across missing packets.
-  static alignPCM(
-    channels: Float32Array<ArrayBuffer>[],
-    lane: Pick<AudioLane, "gaps" | "shortBlocks" | "timelineSamples" | "blocks" | "start">,
-  ) {
-    if (!lane.gaps && !lane.shortBlocks) return channels;
-    check(
-      Number.isSafeInteger(lane.timelineSamples) &&
-        lane.timelineSamples > 0 &&
-        lane.timelineSamples <= rate * 3600,
-      "音频时间轴越界",
-    );
-    const output = channels.map(() => new Float32Array(lane.timelineSamples));
-    for (const b of lane.blocks) {
-      const dest = b.position - Math.round(lane.start * rate),
-        count = Math.min(b.samples, b.decodedSamples);
-      check(
-        dest >= 0 &&
-          dest + b.samples <= lane.timelineSamples &&
-          b.sourceStart >= 0 &&
-          channels.every((c) => b.sourceStart + count <= c.length),
-        "音频映射越界",
-      );
-      for (let c = 0; c < channels.length; c++)
-        output[c].set(channels[c].subarray(b.sourceStart, b.sourceStart + count), dest);
-    }
-    return output;
-  }
+  static readonly alignPCM = alignPCM;
 }
