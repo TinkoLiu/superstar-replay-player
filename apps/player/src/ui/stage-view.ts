@@ -71,7 +71,7 @@ export class StageView extends Container {
     standbyTitle.position.set(STAGE_WIDTH / 2, SCREEN_H / 2 - 16);
 
     this.standbyHint = new Text({
-      text: "请打开一个录像文件",
+      text: "请打开或拖入一个录像文件",
       style: { fontFamily: UI_FONT, fontSize: 13, fill: 0x99b8dc },
     });
     this.standbyHint.anchor.set(0.5);
@@ -286,7 +286,7 @@ export class StageView extends Container {
 
     this.standby.visible = !hasReplay && !problem;
     if (!hasReplay) {
-      this.standbyHint.text = this.ctrl.loading ? "正在解析录像…" : "请打开一个录像文件";
+      this.standbyHint.text = this.ctrl.loading ? "正在解析录像…" : "请打开或拖入一个录像文件";
     }
 
     this.progressSlider.setDisabled(!hasReplay);
