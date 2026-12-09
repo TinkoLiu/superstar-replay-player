@@ -281,10 +281,12 @@ export class Hud implements PlayerHud {
         role,
         duetOrderFlip,
       );
-      this.fill("duetLeft", 54, 84, 118, 19, bars.left);
+      // 0x557490: slots 93 (blue) and 94 (pink) swap left/right with +832.
+      const leftBar = duetOrderFlip ? "duetRight" : "duetLeft",
+        rightBar = duetOrderFlip ? "duetLeft" : "duetRight";
+      this.fill(leftBar, 54, 84, 118, 19, bars.left);
       const cut = Math.floor(118 * (1 - bars.right));
-      if (cut < 118)
-        this.sprite("duetRight", 852 + cut, 70, 118 - cut, 19, [cut, 0, 118 - cut, 19]);
+      if (cut < 118) this.sprite(rightBar, 852 + cut, 70, 118 - cut, 19, [cut, 0, 118 - cut, 19]);
       for (const [i, key, x, y] of [
         [0, "duetStarLeft", 42, 21],
         [1, "duetStarRight", 919, 8],
@@ -702,7 +704,7 @@ export class Hud implements PlayerHud {
         replay.streams.find((s) => s.index === selected),
         SRP.scoreForStream(replay, selected),
       );
-      this.number(percent === null ? "—" : percent.toFixed(2), "tv", 393, y + 58, "left");
+      this.number((percent ?? 0).toFixed(2), "tv", 393, y + 58, "left");
     } else {
       const players = data.players.slice(
           0,

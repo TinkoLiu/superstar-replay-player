@@ -39,13 +39,16 @@ test("normal, TV and duet sentence bars display the current ratio without interp
   const hud = new Hud();
   hud.data.lines = [[{ time: 0, role: 3 }]];
   const fills = {};
-  let right;
+  let right, rightKey;
   const stars = {};
   hud.fill = (key, x, y, w, h, value) => {
     fills[key] = value;
   };
   hud.sprite = (key, x, y, w, h) => {
-    if (key === "duetRight") right = w;
+    if (key === "duetLeft" || key === "duetRight") {
+      right = w;
+      rightKey = key;
+    }
     if (key === "duetStarLeft" || key === "duetStarRight") stars[key] = h;
     return {};
   };
@@ -62,6 +65,7 @@ test("normal, TV and duet sentence bars display the current ratio without interp
           [0.01, 0.4, 0.5],
         ]) {
           right = 0;
+          rightKey = null;
           hud.update({
             score: null,
             time,
@@ -72,12 +76,19 @@ test("normal, TV and duet sentence bars display the current ratio without interp
             playing: true,
             state: { phraseRatio: primary, duetLevel: secondary, energy: 0, duetStars: 0x5014 },
           });
-          assert.equal(
-            fills[panel === "duet" ? "duetLeft" : panel === "tv" ? "tvFill" : "fill"],
-            panel === "duet" && !flip ? secondary : primary,
-          );
+          const leftKey =
+            panel === "duet"
+              ? flip
+                ? "duetRight"
+                : "duetLeft"
+              : panel === "tv"
+                ? "tvFill"
+                : "fill";
+          assert.equal(fills[leftKey], panel === "duet" && !flip ? secondary : primary);
           if (panel === "duet") {
-            assert.equal(right, 118 - Math.floor(118 * (1 - (flip ? secondary : primary))));
+            const expectedRight = 118 - Math.floor(118 * (1 - (flip ? secondary : primary)));
+            assert.equal(right, expectedRight);
+            if (expectedRight > 0) assert.equal(rightKey, flip ? "duetLeft" : "duetRight");
             assert.equal(stars.duetStarLeft, 59 - Math.floor(59 * (1 - (flip ? 0.2 : 0.8))));
             assert.equal(stars.duetStarRight, 59 - Math.floor(59 * (1 - (flip ? 0.8 : 0.2))));
           }

@@ -136,3 +136,33 @@ test("duet and relay settlement ignore the TV panel selection", () => {
     }
   }
 });
+
+test("TV settlement renders 0.00 when percentage score is unavailable", () => {
+  const numbers = [];
+  const hud = {
+    width: 1024,
+    height: 576,
+    scene: { scale: { set() {} } },
+    begin() {},
+    end() {},
+    label() {},
+    sprite() {},
+    number(value, key) {
+      numbers.push([value, key]);
+    },
+  };
+  Hud.prototype.settlement.call(
+    hud,
+    {
+      metadata: {
+        names: ["", "甲"],
+        songIds: [0],
+        settlement: { supported: true, kind: "normal", players: [], group: null },
+      },
+      streams: [],
+      scores: [],
+    },
+    "tv",
+  );
+  assert.deepEqual(numbers, [["0.00", "tv"]]);
+});
