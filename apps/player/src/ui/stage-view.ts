@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { Chart } from "@srp/core";
-import { createHud, type PlayerHud } from "@srp/hud";
+import type { PlayerHud } from "@srp/hud";
 import type { PlayerController } from "../controller";
 import type { UiAssets } from "./assets";
 import { BarSlider, SpriteButton, TextButton, Tooltip, UI_FONT } from "./widgets";
@@ -22,8 +22,7 @@ export class StageView extends Container {
   private readonly assets: UiAssets;
 
   private readonly hudHost = new Container();
-  private hud: PlayerHud | null = null;
-  private hudReady = false;
+  private hud: PlayerHud | null;
   private hudResolution = 2;
   private lastHudRevision = -1;
 
@@ -43,10 +42,11 @@ export class StageView extends Container {
   private readonly tooltip = new Tooltip();
   private activeTooltip: { getText: () => string; cx: number; topY: number } | null = null;
 
-  constructor(ctrl: PlayerController, assets: UiAssets, onOpenFile: () => void) {
+  constructor(ctrl: PlayerController, assets: UiAssets, hud: PlayerHud, onOpenFile: () => void) {
     super();
     this.ctrl = ctrl;
     this.assets = assets;
+    this.hud = hud;
 
     // 1. Native client metallic frame + baked translucent backdrop (MUST be behind HUD & standby)
     const topBar = new Sprite(assets.stageTop);
@@ -156,7 +156,7 @@ export class StageView extends Container {
     this.btnOrb.position.set(399, 4);
 
     // Right sockets from stage-bezel.png: double [641..695] (cx=654, 682), socket 3 [699..727] (cx=713), socket 4 [731..759] (cx=745), cy=22.5
-    this.btnBgm = new SpriteButton(assets.btnBgm, () => void this.ctrl.toggleBgm());
+    this.btnBgm = new SpriteButton(assets.btnBgm, () => this.ctrl.toggleBgm());
     this.btnBgm.position.set(642, 10);
 
     this.btnSound = new SpriteButton(assets.btnSoundOn, () => this.ctrl.toggleMasterMute());
@@ -196,7 +196,7 @@ export class StageView extends Container {
     bindTip(this.btnOrb, 417, 4, () => "打开录像 (.srp)");
     bindTip(this.btnPillToggle, 453, 11, () => (this.ctrl.playing ? "暂停" : "播放"));
     bindTip(this.btnBgm, 654, 10, () =>
-      this.ctrl.playing ? "播放录像时已暂停 BGM" : this.ctrl.bgmPlaying ? "关闭大厅 BGM" : "开启大厅 BGM",
+      this.ctrl.bgmEnabled ? "关闭大厅 BGM" : "开启大厅 BGM",
     );
     bindTip(this.btnSound, 682, 10, () => (this.ctrl.masterMuted ? "取消静音" : "全部静音"));
     bindTip(this.btnClose, 713, 10, () => "关闭当前录像");
@@ -217,34 +217,16 @@ export class StageView extends Container {
     );
     this.addChild(bezel);
 
-    void this.initHud();
+    hud.resize(SCREEN_W, SCREEN_H, this.hudResolution);
+    this.hudHost.addChild(hud.container);
     this.syncState();
-  }
-
-  private async initHud(): Promise<void> {
-    try {
-      const hud = await createHud();
-      if (this.destroyed) {
-        hud.destroy();
-        return;
-      }
-      this.hud = hud;
-      this.hudReady = true;
-      hud.resize(SCREEN_W, SCREEN_H, this.hudResolution);
-      this.hudHost.addChild(hud.container);
-      this.lastHudRevision = -1;
-      this.syncHudReplay();
-      this.updatePlayback();
-    } catch (e) {
-      this.ctrl.setHudError(e instanceof Error ? e.message : String(e));
-    }
   }
 
   setHudResolution(resolution: number): void {
     const next = Math.max(1, Math.min(4, resolution));
     if (Math.abs(next - this.hudResolution) < 0.05) return;
     this.hudResolution = next;
-    if (this.hud && this.hudReady) {
+    if (this.hud) {
       this.hud.resize(SCREEN_W, SCREEN_H, next);
       this.lastHudRevision = -1;
       this.syncHudReplay();
@@ -253,7 +235,7 @@ export class StageView extends Container {
   }
 
   private syncHudReplay(): void {
-    if (!this.hud || !this.hudReady) return;
+    if (!this.hud) return;
     if (this.lastHudRevision === this.ctrl.revision) return;
     this.lastHudRevision = this.ctrl.revision;
 
@@ -295,8 +277,8 @@ export class StageView extends Container {
     this.btnPillToggle.setFrames(
       this.ctrl.playing ? this.assets.btnPillPause : this.assets.btnPillPlay,
     );
-    this.btnBgm.setDisabled(this.ctrl.playing);
-    this.btnBgm.setNormalFrame(this.ctrl.bgmPlaying ? 0 : 3);
+    this.btnBgm.setDisabled(false);
+    this.btnBgm.setNormalFrame(this.ctrl.bgmEnabled ? 0 : 3);
     this.btnSound.setFrames(
       this.ctrl.masterMuted ? this.assets.btnSoundOff : this.assets.btnSoundOn,
     );
@@ -323,7 +305,7 @@ export class StageView extends Container {
     const ratio = dur > 0 ? Math.min(1, Math.max(0, t / dur)) : 0;
     this.progressSlider.setValue(ratio);
 
-    if (this.hud && this.hudReady && this.ctrl.replay && !this.ctrl.settlement) {
+    if (this.hud && this.ctrl.replay && !this.ctrl.settlement) {
       const r = this.ctrl.replay;
       const meta = r.metadata;
       this.hud.update({

@@ -73,7 +73,9 @@ function slice4(sheet: Texture): SpriteFrames4 {
   }) as unknown as SpriteFrames4;
 }
 
-export async function loadUiAssets(): Promise<UiAssets> {
+export async function loadUiAssets(
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<UiAssets> {
   const urls = [
     bgAUrl,
     bgBUrl,
@@ -105,7 +107,16 @@ export async function loadUiAssets(): Promise<UiAssets> {
     cursor7Url,
     cursorTailUrl,
   ];
-  const loaded = await Promise.all(urls.map((u) => Assets.load<Texture>(u)));
+  let done = 0;
+  onProgress?.(0, urls.length);
+  const loaded = await Promise.all(
+    urls.map(async (u) => {
+      const tex = await Assets.load<Texture>(u);
+      done++;
+      onProgress?.(done, urls.length);
+      return tex;
+    }),
+  );
   const [
     bgA,
     bgB,

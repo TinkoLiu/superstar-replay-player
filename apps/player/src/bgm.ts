@@ -6,6 +6,22 @@ const LOOP_START = 1024257 / RATE;
 const LOOP_END = 6572323 / RATE;
 const FADE_SEC = 0.3;
 
+let preloadedData: Promise<ArrayBuffer> | null = null;
+
+/** Pre-fetch BGMusic.ogg into memory during the loading screen so playback starts immediately. */
+export function preloadBgm(): Promise<ArrayBuffer> {
+  if (!preloadedData) {
+    preloadedData = fetch(bgmUrl).then(async (response) => {
+      if (!response.ok) throw new Error(`BGM 加载失败：HTTP ${response.status}`);
+      return response.arrayBuffer();
+    });
+    preloadedData.catch(() => {
+      preloadedData = null;
+    });
+  }
+  return preloadedData;
+}
+
 export interface BgmController {
   readonly playing: boolean;
   play(): Promise<void>;
@@ -47,9 +63,8 @@ export function createBgm(initialVolume = 0.35): BgmController {
       if (token !== fadeToken || !context || !gain) return;
       try {
         if (!source) {
-          const response = await fetch(bgmUrl);
-          if (!response.ok) throw new Error(`BGM 加载失败：HTTP ${response.status}`);
-          const buffer = await context.decodeAudioData(await response.arrayBuffer());
+          const raw = (await preloadBgm()).slice(0);
+          const buffer = await context.decodeAudioData(raw);
           if (token !== fadeToken || !context || !gain) return;
           if (buffer.numberOfChannels !== 2 || buffer.duration < LOOP_END - 1 / RATE) {
             throw new Error("BGM 声道或长度不符合循环参数");

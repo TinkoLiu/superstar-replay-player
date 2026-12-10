@@ -57,8 +57,7 @@ export class PlayerController {
   volumes: number[] = [];
   muted: boolean[] = [];
   masterMuted = false;
-  bgmPlaying = false;
-  private bgmResumeOnStop = false;
+  bgmEnabled = false;
   private bgmResumeTimer: number | null = null;
 
   subscribe(fn: () => void): () => void {
@@ -212,7 +211,7 @@ export class PlayerController {
     this.volumes = [];
     this.muted = [];
     this.revision++;
-    this.resumeBgmIfInterrupted();
+    this.syncBgm(800);
     this.emit();
   }
 
@@ -226,7 +225,7 @@ export class PlayerController {
     this.replay = null;
     this.settlement = false;
     this.revision++;
-    this.resumeBgmIfInterrupted();
+    this.syncBgm(800);
     this.emit();
     try {
       const result = await this.player.load(file);
@@ -257,7 +256,7 @@ export class PlayerController {
     this.applyVolumes();
     this.settlement = false;
     this.revision++;
-    this.resumeBgmIfInterrupted();
+    this.syncBgm(800);
     this.emit();
   }
 
@@ -289,25 +288,18 @@ export class PlayerController {
     if (this.player.playing) {
       this.player.pause();
       this.playing = false;
-      this.resumeBgmIfInterrupted();
+      this.syncBgm(800);
       this.emit();
     } else {
       if (this.settlement) {
         this.settlement = false;
         this.revision++;
       }
-      if (this.bgmResumeTimer !== null) {
-        window.clearTimeout(this.bgmResumeTimer);
-        this.bgmResumeTimer = null;
-        this.bgmResumeOnStop = true;
-      } else if (this.bgmPlaying) {
-        this.bgmResumeOnStop = true;
-        this.bgmPlaying = false;
-        void this.bgm.pause();
-      }
+      this.playing = true;
+      this.syncBgm(0);
       await this.run(() => this.player.play());
       this.playing = this.player.playing;
-      if (!this.playing) this.resumeBgmIfInterrupted();
+      if (!this.playing) this.syncBgm(800);
       this.emit();
     }
   }
@@ -319,7 +311,7 @@ export class PlayerController {
     this.playing = false;
     this.settlement = !this.settlement;
     this.revision++;
-    if (wasPlaying) this.resumeBgmIfInterrupted();
+    if (wasPlaying) this.syncBgm(800);
     this.emit();
   }
 
@@ -374,52 +366,40 @@ export class PlayerController {
     }
   }
 
-  private resumeBgmIfInterrupted(): void {
-    if (!this.bgmResumeOnStop) return;
-    this.bgmResumeOnStop = false;
+  /** Reconcile actual BGM audio playback from (bgmEnabled && !playing). */
+  private syncBgm(delayMs = 0): void {
     this.clearBgmResumeTimer();
-    this.bgmResumeTimer = window.setTimeout(() => {
-      this.bgmResumeTimer = null;
-      if (this.playing) {
-        this.bgmResumeOnStop = true;
-        return;
-      }
+    const shouldPlay = this.bgmEnabled && !this.playing;
+    if (!shouldPlay) {
+      if (this.bgm.playing) void this.bgm.pause();
+      return;
+    }
+    if (this.bgm.playing) return;
+
+    const startPlay = () => {
+      if (!this.bgmEnabled || this.playing) return;
       this.bgmError = "";
-      this.bgmPlaying = true;
-      this.emit();
-      void this.bgm
-        .play()
-        .then(() => {
-          if (!this.playing) {
-            this.bgmPlaying = this.bgm.playing;
-            this.emit();
-          }
-        })
-        .catch((e) => {
-          this.bgmPlaying = false;
-          this.bgmError = e instanceof Error ? e.message : String(e);
-          this.emit();
-        });
-    }, 800);
+      void this.bgm.play().catch((e) => {
+        this.bgmEnabled = false;
+        this.bgmError = e instanceof Error ? e.message : String(e);
+        this.emit();
+      });
+    };
+
+    if (delayMs > 0) {
+      this.bgmResumeTimer = window.setTimeout(() => {
+        this.bgmResumeTimer = null;
+        startPlay();
+      }, delayMs);
+    } else {
+      startPlay();
+    }
   }
 
-  async toggleBgm(): Promise<void> {
-    if (this.playing) return;
+  toggleBgm(): void {
     this.bgmError = "";
-    this.bgmResumeOnStop = false;
-    this.clearBgmResumeTimer();
-    try {
-      if (this.bgmPlaying) {
-        await this.bgm.pause();
-        this.bgmPlaying = false;
-      } else {
-        await this.bgm.play();
-        this.bgmPlaying = this.bgm.playing;
-      }
-    } catch (e) {
-      this.bgmPlaying = false;
-      this.bgmError = e instanceof Error ? e.message : String(e);
-    }
+    this.bgmEnabled = !this.bgmEnabled;
+    this.syncBgm(0);
     this.emit();
   }
 
@@ -493,10 +473,10 @@ export class PlayerController {
       this.playing = false;
       this.settlement = true;
       this.revision++;
-      this.resumeBgmIfInterrupted();
+      this.syncBgm(800);
       this.emit();
     } else if (wasPlaying !== this.playing) {
-      if (!this.playing) this.resumeBgmIfInterrupted();
+      if (!this.playing) this.syncBgm(800);
       this.emit();
     }
   }

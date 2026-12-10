@@ -7,6 +7,8 @@ body,
   height: 100%;
   overflow: hidden;
   background: #05070d;
+  font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+  color: #e6f2ff;
 }
 
 #app canvas {
@@ -16,4 +18,99 @@ body,
 html.custom-mouse,
 html.custom-mouse * {
   cursor: none !important;
+}
+
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(28, 66, 128, 0.28), transparent 62%),
+    #05070d;
+  transition: opacity 0.24s ease;
+}
+
+.boot-screen.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-card {
+  width: min(420px, 100%);
+  padding: 28px 28px 24px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(14, 28, 56, 0.92), rgba(7, 14, 30, 0.96));
+  border: 1px solid rgba(110, 178, 255, 0.35);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(190, 226, 255, 0.22);
+  text-align: center;
+}
+
+.boot-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #eaf4ff;
+  letter-spacing: 0.5px;
+}
+
+.boot-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #9ec0e6;
+}
+
+.boot-progress-track {
+  position: relative;
+  height: 10px;
+  margin: 18px 0 10px;
+  border-radius: 999px;
+  background: rgba(5, 11, 24, 0.9);
+  border: 1px solid rgba(92, 141, 196, 0.5);
+  overflow: hidden;
+}
+
+.boot-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2d8cff, #6ce0ff);
+  box-shadow: 0 0 12px rgba(108, 224, 255, 0.65);
+  transition: width 0.12s ease-out;
+}
+
+.boot-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #8cb3dc;
+}
+
+.boot-error {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ff9aa8;
+}
+
+.boot-retry {
+  margin-top: 14px;
+  padding: 6px 18px;
+  border-radius: 6px;
+  border: 1px solid #6ab4ff;
+  background: #1f4d8a;
+  color: #eaf4ff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.boot-retry:hover {
+  background: #2b64ad;
 }
