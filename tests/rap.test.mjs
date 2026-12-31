@@ -4,6 +4,7 @@ import { Assets, CanvasTextMetrics, Texture, TextureSource } from "pixi.js";
 import { Hud } from "../packages/hud/src/renderer.ts";
 import { Chart } from "../packages/core/src/chart.ts";
 import { PercentScore } from "../packages/core/src/percent-score.ts";
+import { Player } from "../packages/core/src/index.ts";
 
 function score() {
   const words = ["<rap><sentence>一", "二", "三", "四", "</rap><sentence>五", "<sentence>唱"];
@@ -117,13 +118,15 @@ test("Rap HUD draws native blue/white/judged bars without pitched stars", async 
     s.events = s.events.slice(0, 1);
     for (const [time, results, key] of [
       [0, {}, "rapBlue"],
-      [0.99, { 0: 2 }, "rapBlue"],
-      [1, { 0: 1 }, "rapBlue"],
+      [0.99, { 0: 2 }, "rapGreen"],
+      [1, { 0: 1 }, null],
       [1.1, {}, "rapWhite"],
       [1.1, { 0: 2 }, "rapGreen"],
-      [1.1, { 0: 1 }, "rapRed"],
+      [1.1, { 0: 1 }, null],
       [1.1, { 0: 4 }, "rapYellow"],
-      [0, { 0: 4 }, "rapBlue"],
+      [0, { 0: 4 }, "rapYellow"],
+      [0.99, { 0: 1 }, null],
+      [0.98, {}, "rapBlue"],
     ]) {
       calls.length = 0;
       hud.update({
@@ -135,44 +138,113 @@ test("Rap HUD draws native blue/white/judged bars without pitched stars", async 
         panel: "normal",
       });
       const bar = calls.find((c) => c[0] === key);
-      assert.ok(bar, key);
-      assert.equal(calls.filter((c) => /^rap(Blue|White|Green|Red|Yellow)$/.test(c[0])).length, 1);
-      assert.equal(bar[3], 8);
-      assert.ok(bar[4] > 50);
-      assert.ok(
-        !calls.some((c) =>
-          ["star", "headCore", "sentenceTail", "left", "middle", "right"].includes(c[0]),
-        ),
+      assert.equal(
+        calls.filter((c) => /^rap(Blue|White|Green|Red|Yellow)$/.test(c[0])).length,
+        key ? 1 : 0,
       );
+      if (key) {
+        assert.ok(bar, key);
+        assert.equal(bar[3], 8);
+        assert.ok(bar[4] > 50);
+      }
+      const tails = calls.filter((c) => c[0] === "sentenceTail");
+      assert.equal(tails.length, 1);
+      const geometry = Chart.geometry(Chart.prepare(s), time, 1024);
+      assert.deepEqual(tails[0].slice(1, 5), [geometry.rapBars[0].tail.x - 6, 119, 12, 85]);
+      assert.ok(!calls.some((c) => ["star", "headCore", "left", "middle", "right"].includes(c[0])));
+    }
+    for (const duet of [false, true]) {
+      const mixed = score();
+      if (duet) mixed.duetRoles = [3, 3, 3];
+      const player = new Player();
+      player.duration = 10;
+      player.replay = {
+        scores: [{ ...mixed, stream: 0 }],
+        streams: [
+          {
+            index: 0,
+            missing: [],
+            records: [
+              { time: 0, pitch: 72, duetPitch: 72, changes: [] },
+              { time: 1.2, pitch: 0, duetPitch: 0, changes: [] },
+              { time: 5.7, pitch: 72, duetPitch: 0, changes: [] },
+              { time: 6.2, pitch: 0, duetPitch: 72, changes: [] },
+            ],
+          },
+        ],
+      };
+      for (const panel of ["normal", "tv"])
+        for (const [time, count] of [
+          [0.5, 2],
+          [1, 2], // Rap starts, but the recorded pitch has not changed.
+          [1.199, 2],
+          [1.2, 0],
+          [4.9, 0], // No automatic reappearance in the sentence gap.
+          [5.699, 0],
+          [5.7, 1], // Nonzero pitch can return before the singing sentence.
+          [6, 1],
+          [6.2, 1], // Each performer follows their own pitch record.
+          [1.5, 0],
+          [1.199, 2], // Rewind restores the earlier recorded visibility.
+        ]) {
+          await player.seek(time);
+          calls.length = 0;
+          hud.update({
+            score: mixed,
+            time,
+            duration: 10,
+            duet,
+            panel,
+            state: player.state,
+          });
+          assert.equal(calls.filter((c) => c[0] === "cursor").length, count);
+          if (!count) assert.deepEqual(hud.poses, [null, null]);
+        }
     }
     const layout = Chart.layout(Chart.prepare(s), 0, 1024),
       crossing = 1 + (layout.anchor - 187) / layout.speed;
-    for (const [age, reduced, expected] of [
-      [-0.001, false, 0],
-      [0.02, false, 3],
-      [0.041, false, 0],
-      [0.02, true, 0],
-      [0.02, false, 3],
-    ]) {
+    const frame = (time, results = {}) => {
       calls.length = 0;
-      hud.reducedMotion = reduced;
-      hud.update({
-        score: s,
-        time: crossing + age,
-        duration: 10,
-        state: { rapResults: { 0: 2 } },
-        duet: false,
-        panel: "normal",
-      });
-      assert.equal(calls.filter((c) => c[0].startsWith("rapFlash")).length, expected);
-      if (expected) {
-        const glow = hud.sprites.find(
-          (sprite) => sprite.visible && sprite.texture === hud.textures.rapFlashGlow,
+      hud.update({ score: s, time, duration: 10, state: { rapResults: results } });
+      return calls.filter((c) => c[0].startsWith("rapFlash")).length;
+    };
+    for (const delay of [0.001, 0.06]) {
+      hud.reset();
+      hud.reducedMotion = false;
+      assert.equal(frame(crossing - 0.001), 0);
+      const trigger = crossing + delay;
+      assert.equal(frame(trigger), 3);
+      assert.equal(hud.rapFlashAt, trigger);
+      assert.equal(frame(trigger + 0.02, { 0: 2 }), 3);
+      for (const [key, blendMode] of [
+        ["rapFlashBack", "normal"],
+        ["rapFlashGlow", "add"],
+        ["rapFlashLine", "add"],
+      ]) {
+        const flash = hud.sprites.find(
+          (sprite) => sprite.visible && sprite.texture === hud.textures[key],
         );
-        assert.ok(Math.abs(glow.alpha - 1) < 1e-10);
-        assert.equal(glow.blendMode, "add");
+        assert.ok(Math.abs(flash.alpha - 1) < 1e-10);
+        assert.equal(flash.blendMode, blendMode);
       }
+      assert.equal(frame(trigger + 0.02, { 0: 2 }), 3); // Paused frame does not retrigger.
+      assert.equal(hud.rapFlashAt, trigger);
+      assert.equal(frame(trigger + 0.041), 0);
+      assert.equal(frame(crossing - 0.001), 0); // Rewind clears the old pulse.
     }
+    for (const results of [{ 0: 0 }, { 0: 1 }, { 0: 2 }, { 0: 4 }]) {
+      hud.reset();
+      frame(crossing - 0.001, results);
+      assert.equal(frame(crossing + 0.001, results), 0);
+      assert.equal(frame(crossing + 0.021, results), 0);
+    }
+    hud.reset();
+    assert.equal(frame(crossing + 0.02), 0); // Seeking does not invent a crossing event.
+    hud.reset();
+    hud.reducedMotion = true;
+    frame(crossing - 0.001);
+    assert.equal(frame(crossing + 0.001), 0);
+    assert.equal(frame(crossing + 0.021), 0);
   } finally {
     Assets.load = load;
     CanvasTextMetrics.measureText = measure;

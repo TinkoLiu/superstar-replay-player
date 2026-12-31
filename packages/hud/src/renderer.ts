@@ -60,6 +60,7 @@ export class Hud implements PlayerHud {
   data = Chart.prepare(null);
   score: Score | null = null;
   lastTime: number | null = null;
+  rapFlashAt: number | null = null;
   poses: ReturnType<typeof Chart.cursorStep>[] = [null, null];
   energy: EnergyState | null = null;
   pulse: ReturnType<typeof Chart.starPulse> | null = null;
@@ -123,6 +124,7 @@ export class Hud implements PlayerHud {
   }
   reset() {
     this.lastTime = null;
+    this.rapFlashAt = null;
     this.poses = [null, null];
     this.energy = null;
     this.pulse = null;
@@ -419,8 +421,7 @@ export class Hud implements PlayerHud {
             : [0]
         : [0]) {
         const initial = partitioned ? (bar.role === 2 ? 6 : bar.role === 3 ? 7 : 5) : 5,
-          // Recorded judgments can arrive before the visible bar reaches the line.
-          color = bar.x <= 187 ? (state?.rapResults?.[bar.group] ?? 0) : initial,
+          color = state?.rapResults?.[bar.group] ?? (bar.x <= 187 ? 0 : initial),
           key = (
             [
               "rapWhite",
@@ -433,18 +434,35 @@ export class Hud implements PlayerHud {
               "rapYellow",
             ] as const
           )[color];
-        this.sprite(
-          key,
-          bar.x,
-          noteY(data.high, row),
-          8 * pitchScale,
-          partitioned ? noteSpan : pitchHeight,
-        ).mask = this.noteMask;
+        // 0x54E390 / 0x69F910: state 1 hides the bar, but not its sentence tail.
+        if (color !== 1)
+          this.sprite(
+            key,
+            bar.x,
+            noteY(data.high, row),
+            8 * pitchScale,
+            partitioned ? noteSpan : pitchHeight,
+          ).mask = this.noteMask;
+        if (bar.tail)
+          this.sprite(
+            "sentenceTail",
+            bar.tail.x - bar.tail.width / 2,
+            partitioned ? top + row * 43.25 : top,
+            bar.tail.width,
+            partitioned ? 41.75 : 85,
+          ).mask = this.noteMask;
       }
-    // 0x69F1C0 / 0x69EEA0: three fixed textures, a 40 ms triangular alpha pulse.
-    const flashAge = Math.min(
-      ...mesh.rapBars.filter((bar) => bar.x <= 187).map((bar) => (187 - bar.x) / speed),
-    );
+    // 0x6A0220: only an unjudged initial-color bar triggers on its first crossing frame.
+    if (discontinuous) this.rapFlashAt = null;
+    else if (
+      mesh.rapBars.some(
+        (bar) =>
+          bar.x <= 187 && bar.x + dt * speed > 187 && state?.rapResults?.[bar.group] === undefined,
+      )
+    )
+      this.rapFlashAt = time;
+    // 0x69F1C0 / 0x69EEA0: shared 40 ms pulse, restarted by the latest trigger.
+    const flashAge = this.rapFlashAt === null ? Infinity : time - this.rapFlashAt;
     if (!this.reducedMotion && flashAge < 0.04) {
       const alpha = 1 - Math.abs(flashAge - 0.02) / 0.02;
       this.sprite("rapFlashBack", 59, 117, 197, 88).alpha = 0.5 + alpha * 0.5;
@@ -542,6 +560,7 @@ export class Hud implements PlayerHud {
       { pitch: state?.pitch, target: state?.target, category: state?.category },
       { pitch: state?.duetPitch, target: 0, category: state?.duetGrade, scoring: !!state?.target },
     ];
+    // 0x54D8D0 / 0x55A060: visibility follows recorded pitch, not Rap sentence boundaries.
     inputs.forEach((input, i) => {
       if (!input.pitch || (partitioned && i === 1 && role !== 3)) {
         this.poses[i] = null;

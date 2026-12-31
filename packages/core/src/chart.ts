@@ -340,21 +340,23 @@ export class Chart {
       stars: Star[] = [],
       tails: Tail[] = [],
       drawGroups: { role: number; star: Star; segments: Segment[]; tail: Tail | null }[] = [],
-      rapBars: { group: number; role: number; x: number }[] = [];
+      rapBars: { group: number; role: number; x: number; tail: Tail | null }[] = [];
     for (const group of data.groups) {
       if (
         x(group.at(-1)!.end) < (-43.75 * width) / 1024 ||
         x(group[0].start) > width + (43.75 * width) / 1024
       )
         continue;
+      // 0x69F910 draws sentence tails after both Rap and pitched-note branches.
+      const tail = group.sentenceTail ? { x: x(group.at(-1)!.end), width: 12 * sx } : null;
+      if (tail) tails.push(tail);
       if (group[0].rap) {
-        rapBars.push({ group: group[0].group, role: group[0].role, x: x(group[0].start) });
+        rapBars.push({ group: group[0].group, role: group[0].role, x: x(group[0].start), tail });
         continue;
       }
       const firstSegment = segments.length;
       const caps = group.map(() => cap); // 0x6A0290 keeps fixed caps even when the middle runs backwards.
       stars.push({ x: x(group[0].start), pitch: group[0].pitch });
-      if (group.sentenceTail) tails.push({ x: x(group.at(-1)!.end), width: 12 * sx });
       segments.push({
         part: "left",
         x: x(group[0].start),
@@ -392,7 +394,7 @@ export class Chart {
         role: group[0].role,
         star: stars.at(-1)!,
         segments: segments.slice(firstSegment),
-        tail: group.sentenceTail ? tails.at(-1)! : null,
+        tail,
       });
     }
     return { anchor, height, segments, stars, tails, drawGroups, rapBars };
